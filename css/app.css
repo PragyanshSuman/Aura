@@ -533,3 +533,18 @@ a.acct-settings:hover { filter: brightness(1.08); }
 .acct-page .group > h2 { font: 600 23px var(--serif); margin: 16px 0 10px; display: flex; align-items: center; gap: 10px; }
 .acct-page .group > h2 svg { color: var(--gold); }
 .settings .acct-settings { padding: 16px 20px; color: inherit; text-decoration: none; }
+/* Sign in with Google */
+.acct-google-wrap { margin-bottom: 18px; }
+.acct-google { min-height: 44px; display: flex; justify-content: center; }
+.acct-google, .acct-google iframe { color-scheme: light; }
+.acct-or { display: flex; align-items: center; gap: 12px; margin-top: 18px; color: var(--faint); font-size: 12.5px; }
+.acct-or::before, .acct-or::after { content: ""; flex: 1; height: 1px; background: var(--hair); }
+.acct-gfail { text-align: center; margin: 0; }
+.acct-gpanel { min-height: 220px; display: grid; place-items: center; }
+.acct-gid { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid var(--hair); }
+.acct-gid > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.acct-gid b { color: var(--cream); font-size: 15px; }
+.acct-gid > div span { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+.acct-gbadge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--cream); background: rgba(255, 255, 255, .06); border: 1px solid var(--hair); }
+.acct-cancel { justify-self: center; }
+.btn svg[viewBox="0 0 48 48"] { flex: none; }

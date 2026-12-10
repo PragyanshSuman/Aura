@@ -40,6 +40,12 @@ The first time you open Aura, it offers to create a free account, or you can sta
     - The first key proves it's you. The server stores only a scrypt hash of it.
     - The second key locks a random 256-bit data key, which encrypts your library and book files with AES-GCM before anything is uploaded.
   - Repeated wrong passwords are slowed down.
+- **Sign in with Google:** Google only proves who you are, and your library is still locked by a passphrase only you know.
+  - Someone new to Aura chooses a library passphrase once. It also works as their Aura password with the same email.
+  - On each new device, they sign in with Google and enter the passphrase once to unlock their library.
+  - An existing account with the same email is linked automatically. Google can also be connected or turned off from the account page.
+  - The server checks Google's signed sign-in token itself, against Google's published keys, and never sees a Google password.
+  - Google's sign-in script only loads on the log-in screens.
 - **Recovery code:** because nobody else can unlock your library, there is no password-reset email. You're shown a recovery code when you sign up. It can set a new password if you forget yours. You can see it again from your account page by entering your password.
 - **Account page:**
   - Change your name or password.
@@ -51,6 +57,7 @@ Accounts are kept in `aura-data/aura.db`, a single SQLite file. It's ignored by 
 - Run `python serve.py 8090 --host 0.0.0.0` behind HTTPS. Browsers only allow Aura's encryption on `https://` addresses or on `localhost`.
 - Set `AURA_DATA` to choose where accounts are kept.
 - Set `AURA_QUOTA_MB` to change each account's storage (2048 MB by default).
+- Set `AURA_GOOGLE_CLIENT_ID` to use your own Google OAuth client, or set it to an empty value to turn Google sign-in off. Every address Aura is opened from, such as `http://localhost:8090` or your `https://` domain, must be listed under **Authorized JavaScript origins** for that client in Google Cloud.
 
 The older encrypted sync file still works without an account (Settings, Sync across devices). It also works with the Android app.
 

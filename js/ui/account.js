@@ -4,7 +4,7 @@ import { db } from "../data/db.js";
 import { store, bus } from "../data/store.js";
 import { account } from "../data/account.js";
 import { strength, WrongPassword } from "../core/account.js";
-import { h, clear, icon, toast, dialog, confirmDialog, promptDialog, download, fmt } from "./dom.js";
+import { h, clear, icon, toast, dialog, confirmDialog, promptDialog, download, fmt, closeTop } from "./dom.js";
 
 export const initials = (name) => (String(name || "").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("") || "A").toUpperCase();
 const mb = (n) => n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
@@ -63,11 +63,97 @@ function authView(mode, welcome, go) {
     h("button", { type: "button", role: "tab", "aria-pressed": String(mode === "signup"), text: "Create account", onclick: () => go("signup") }),
     h("button", { type: "button", role: "tab", "aria-pressed": String(mode === "login"), text: "Log in", onclick: () => go("login") }));
   card.append(tabs || h("button.btn.text.acct-back", { type: "button", html: `${icon("back", 18)} Back to log in`, onclick: () => go("login") }));
+  if (tabs && account.googleClientId) {
+    const gbox = h("div.acct-google");
+    card.append(h("div.acct-google-wrap", gbox, h("div.acct-or", h("span", "or use your email"))));
+    googleButton(gbox, mode === "signup" ? "signup_with" : "continue_with", (cred) => handleGoogleCredential(cred, card, go));
+  }
   card.append(mode === "signup" ? signupForm() : mode === "recover" ? recoverForm(go) : loginForm(go));
   card.append(h("p.acct-guest", h("a", { href: "#/home", onclick: () => markWelcomed(), text: welcome ? "Start reading without an account" : "Continue without an account" }),
     h("span.faint", " · your books stay in this browser")));
   wrap.append(pitch, card);
   return wrap;
+}
+
+// ---- Sign in with Google ----------------------------------------------------------------------
+// Google's own button and script, loaded only on these screens. Google proves who you are; your
+// Aura password (a "library passphrase" for Google users) still unlocks the encrypted library.
+let gisLoading = null, gisReady = false, onCredential = null, prefillEmail = "";
+function loadGis() {
+  if (window.google?.accounts?.id) return Promise.resolve();
+  return (gisLoading ||= new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+    s.onload = resolve; s.onerror = () => { gisLoading = null; reject(new Error("Google sign-in couldn't load.")); };
+    document.head.append(s);
+  }));
+}
+async function googleButton(el, text, fn) {
+  try { await loadGis(); } catch { el.replaceWith(h("p.small.faint.acct-gfail", "Google sign-in couldn't load. Check your connection, or use your email below.")); return; }
+  onCredential = fn;
+  if (!gisReady) { google.accounts.id.initialize({ client_id: account.googleClientId, callback: (r) => onCredential?.(r.credential), ux_mode: "popup", auto_select: false, itp_support: true }); gisReady = true; }
+  const width = Math.round(el.getBoundingClientRect().width) || 360;
+  google.accounts.id.renderButton(el, { type: "standard", theme: "filled_black", size: "large", shape: "pill", text, logo_alignment: "left", width: Math.max(220, Math.min(400, width)) });
+}
+
+/** What happens after Google answers: set up a new library, or unlock an existing one. */
+export async function handleGoogleCredential(credential, card = document.querySelector(".acct-card"), go = (m) => (location.hash = `#/account/${m}`)) {
+  const saved = [...card.childNodes];
+  const back = () => clear(card).append(...saved);
+  clear(card).append(h("div.acct-gpanel", h("p.muted", "Checking with Google…")));
+  let r;
+  try { r = await account.googleStart(credential); }
+  catch (e) { back(); toast(e.message); return; }
+  clear(card).append(r.needsSetup ? googleSetupForm(credential, r, back) : googleUnlockForm(r, back, go));
+  card.querySelector("input[type=password]")?.focus();
+}
+// Lets password managers file the passphrase under the right email.
+const hiddenUser = (email) => h("input", { type: "email", autocomplete: "username", value: email, readOnly: true, tabIndex: -1, "aria-hidden": "true", style: { position: "absolute", width: "1px", height: "1px", opacity: "0", pointerEvents: "none" } });
+const gid = (name, email) => h("div.acct-gid", h("span.acct-avatar", initials(name)), h("div", h("b", name), h("span", email)), h("span.acct-gbadge", { html: `${GOOGLE_G}<span>Google</span>` }));
+const GOOGLE_G = `<svg viewBox="0 0 48 48" width="16" height="16" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.4 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.5 5.8c4.4-4 6.8-10 6.8-17.2z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.7-3.9-13.6-9.6l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>`;
+
+function googleSetupForm(credential, g, back) {
+  const name = field("Your name", { type: "text", autocomplete: "name", maxLength: 60, value: g.name });
+  const pw = passwordField("Library passphrase", "new-password", { value: g.email });
+  const err = h("p.field-error"), btn = submitButton("Create my library");
+  const form = h("form.acct-form", { novalidate: true },
+    h("h2.acct-form-title", "One last step"), gid(g.name, g.email), hiddenUser(g.email),
+    h("p.muted.small", "Choose a library passphrase. It encrypts your books and notes on your device, so neither Google nor the Aura server can read them. You'll type it once on each new device. It also works as your Aura password with this email."),
+    name.box, pw.box, pw.meter, err, btn,
+    h("button.btn.text.small.acct-cancel", { type: "button", text: "Cancel", onclick: back }));
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (pw.input.value.length < 10) { err.textContent = "Use at least 10 characters for your passphrase."; return pw.input.focus(); }
+    if (strength(pw.input.value, g.email).score < 2) { err.textContent = "That passphrase is easy to guess. Add a few more words."; return pw.input.focus(); }
+    const code = await busy(btn, "Creating your library…", () => account.googleSignUp({ credential, email: g.email, name: name.input.value || g.name, password: pw.input.value }), err);
+    if (!code) return;
+    if (!store.settings.name?.trim()) store.updateSettings({ name: account.user.name });
+    await markWelcomed();
+    await recoveryDialog(code, true);
+    account.syncNow({ quiet: true });
+    toast(`Welcome to Aura, ${account.user.name}. Your library is syncing.`);
+    location.hash = store.library.length ? "#/account" : "#/home";
+  });
+  return form;
+}
+
+function googleUnlockForm(pending, back, go) {
+  const pw = passwordField("Aura password or library passphrase", "current-password");
+  const err = h("p.field-error"), btn = submitButton("Unlock my library");
+  const cancel = () => { account.googleAbandon(pending); back(); };
+  const form = h("form.acct-form", { novalidate: true },
+    h("h2.acct-form-title", "Unlock your library"), gid(pending.user.name, pending.user.email), hiddenUser(pending.user.email),
+    h("p.muted.small", "Google confirmed it's you. Your library is encrypted with your passphrase, which only you know, so enter it once to unlock it on this device."),
+    pw.box, err, btn,
+    h("div.acct-row", h("button.btn.text.small", { type: "button", text: "Cancel", onclick: cancel }), h("span.grow"),
+      h("button.btn.text.small", { type: "button", text: "Forgot it? Use your recovery code", onclick: () => { account.googleAbandon(pending); prefillEmail = pending.user.email; go("recover"); } })));
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (!pw.input.value) { err.textContent = "Enter your passphrase."; return; }
+    const r = await busy(btn, "Unlocking your library…", () => account.googleUnlock(pending, pw.input.value).catch((e) => { throw e instanceof WrongPassword ? new Error("That passphrase doesn't unlock this library.") : e; }), err);
+    if (r) finishLogin(r);
+  });
+  return form;
 }
 
 function field(label, attrs) {
@@ -120,7 +206,7 @@ function signupForm() {
 }
 
 function loginForm(go) {
-  const email = field("Email", { type: "email", autocomplete: "username", required: true, placeholder: "you@example.com" });
+  const email = field("Email", { type: "email", autocomplete: "username", required: true, placeholder: "you@example.com", value: prefillEmail });
   const pw = passwordField("Password", "current-password");
   const err = h("p.field-error"), btn = submitButton("Log in");
   const form = h("form.acct-form", { novalidate: true }, email.box, pw.box,
@@ -136,7 +222,7 @@ function loginForm(go) {
 }
 
 function recoverForm(go) {
-  const email = field("Email", { type: "email", autocomplete: "username", required: true, placeholder: "you@example.com" });
+  const email = field("Email", { type: "email", autocomplete: "username", required: true, placeholder: "you@example.com", value: prefillEmail });
   const code = field("Recovery code", { type: "text", autocomplete: "off", spellcheck: false, placeholder: "XXXX-XXXX-XXXX-…", class: "acct-mono" });
   const pw = passwordField("New password", "new-password", email.input);
   const err = h("p.field-error"), btn = submitButton("Set new password");
@@ -205,7 +291,7 @@ async function profile(redraw) {
         if (v) { await account.rename(v.trim()); redraw(); }
       } })),
       h("p.muted", u.email),
-      h("p.small.faint", `Member since ${new Date(u.created * 1000).toLocaleDateString(undefined, { month: "long", year: "numeric" })} · end-to-end encrypted`)),
+      h("p.small.faint", `Member since ${new Date(u.created * 1000).toLocaleDateString(undefined, { month: "long", year: "numeric" })} · end-to-end encrypted${account.user.google ? " · signs in with Google" : ""}`)),
     h("button.btn.ghost.small", { html: `${icon("logout", 16)} Log out`, onclick: () => logOutDialog() }));
 
   // sync
@@ -250,6 +336,9 @@ async function profile(redraw) {
     h("p.small.muted", "Your password never leaves this device. It's turned into two keys here: one proves it's you, the other unlocks the key that encrypts your library. The server stores only scrambled data and a hash."),
     h("div.acct-actions.left",
       h("button.btn.ghost.small", { html: `${icon("key", 16)} Change password`, onclick: () => changePasswordDialog() }),
+      account.user.google
+        ? h("button.btn.ghost.small", { html: `${GOOGLE_G} Turn off Google sign-in`, title: "You'll log in with your email and password instead", onclick: async () => { if (await confirmDialog("Turn off Google sign-in?", "You'll log in with your email and Aura password instead. You can connect Google again any time.", "Turn off", false, true)) { await account.googleUnlink(); toast("Google sign-in is off."); redraw(); } } })
+        : account.googleClientId ? h("button.btn.ghost.small", { html: `${GOOGLE_G} Connect Google`, onclick: () => connectGoogleDialog(redraw) }) : null,
       h("button.btn.ghost.small", { html: `${icon("lock", 16)} Show recovery code`, onclick: async () => {
         const p = await askPassword("Show your recovery code", "Enter your password to see your recovery code.");
         if (!p) return;
@@ -263,6 +352,15 @@ async function profile(redraw) {
   const offs = [bus.on("account-status", () => { if (!box.isConnected) return offs.forEach((o) => o()); paint(); if (account.status.kind === "ok") redraw(); })];
   box.append(head, h("div.acct-grid", syncCard, devCard, secCard, danger));
   return box;
+}
+
+function connectGoogleDialog(redraw) {
+  const gbox = h("div.acct-google");
+  dialog({ lux: true, title: "Connect your Google account", body: h("div", h("p.dlg-body", "Then you can sign in with Google on any device. Your library stays locked with your Aura password, so you'll still enter it once on each new device."), gbox), actions: [{ label: "Cancel" }] });
+  googleButton(gbox, "continue_with", async (cred) => {
+    try { const r = await account.googleLink(cred); closeTop(); toast(`Connected ${r.googleEmail}. You can sign in with Google now.`); redraw(); }
+    catch (e) { toast(e.message); }
+  });
 }
 
 async function logOutDialog() {

@@ -28,7 +28,7 @@ export const account = {
   /** Whether this copy of Aura is running with the account server (serve.py). */
   async available() {
     if (this.server !== null) return this.server;
-    try { const r = await fetch(url("health"), { cache: "no-store" }); this.server = r.ok && (await r.json()).accounts === true; }
+    try { const r = await fetch(url("health"), { cache: "no-store" }); const j = r.ok ? await r.json() : {}; this.server = j.accounts === true; this.googleClientId = j.google || null; }
     catch { this.server = false; }
     return this.server;
   },
@@ -74,6 +74,29 @@ export const account = {
     const res = await this.api("recover", { method: "POST", auth: false, json: { email, recoveryKey: await K.recoveryCheck(raw), authKey: auth, wrappedKey: await K.wrapDataKey(raw, wrap), device: store.device.name } });
     return this.begin(res, raw);
   },
+  // ---- Sign in with Google: Google proves who you are; your passphrase still unlocks the library.
+  /** Returns { needsSetup, email, name } for someone new, or a pending sign-in to unlock. */
+  googleStart(credential) {
+    return this.api("google", { method: "POST", auth: false, json: { credential, device: store.device.name } });
+  },
+  async googleUnlock(pending, password) {
+    const { wrap } = await K.deriveKeys(pending.user.email, password);
+    const raw = await K.unwrapDataKey(pending.wrappedKey, wrap);
+    return this.begin(pending, raw);
+  },
+  /** Gives up on a Google sign-in that was never unlocked. */
+  googleAbandon(pending) { if (pending?.token) fetch(url("logout"), { method: "POST", headers: { Authorization: `Bearer ${pending.token}` } }).catch(() => {}); },
+  async googleSignUp({ credential, email, name, password }) {
+    const { auth, wrap } = await K.deriveKeys(email, password);
+    const raw = K.newDataKey();
+    const res = await this.api("google/signup", { method: "POST", auth: false, json: { credential, name, authKey: auth, wrappedKey: await K.wrapDataKey(raw, wrap), recoveryKey: await K.recoveryCheck(raw), device: store.device.name } });
+    const code = K.toRecoveryCode(raw);
+    await this.begin(res, raw);
+    return code;
+  },
+  async googleLink(credential) { const r = await this.api("google/link", { method: "POST", json: { credential } }); await this.me(); return r; },
+  async googleUnlink() { await this.api("google", { method: "DELETE" }); await this.me(); },
+
   async begin(res, raw) {
     const previous = await db.get("kv", "accountOwner");
     const key = await K.importDataKey(raw);

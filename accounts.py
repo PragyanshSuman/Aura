@@ -9,6 +9,11 @@ So your library, notes, reading places and book files arrive here already encryp
 whoever runs the server can't read them. The flip side: if you forget your password, only the
 recovery code you were shown at sign-up can get your data back.
 
+Sign in with Google is offered too. Google only proves who you are: the server checks Google's
+signed ID token itself (RS256, against Google's published keys) and never sees a Google
+password. Your library is still locked by your Aura password, which Google sign-in users choose
+as a "library passphrase" and type once on each new device.
+
 Everything lives in one SQLite file, aura-data/aura.db (or $AURA_DATA/aura.db).
 """
 import base64
@@ -21,6 +26,7 @@ import secrets
 import sqlite3
 import threading
 import time
+import urllib.request
 
 DATA = os.environ.get("AURA_DATA") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "aura-data")
 QUOTA = int(os.environ.get("AURA_QUOTA_MB", "2048")) * 1024 * 1024
@@ -30,13 +36,18 @@ MAX_FILE = 200 * 1024 * 1024
 SESSION_SECONDS = 90 * 24 * 3600
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s.]+(\.[^@\s.]+)+$")
 FILE_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+GOOGLE_CLIENT_ID = os.environ.get("AURA_GOOGLE_CLIENT_ID", "844785129079-992b555pmhqjfs1ima0q8j4a13quhbh7.apps.googleusercontent.com").strip()
+GOOGLE_CERTS = "https://www.googleapis.com/oauth2/v3/certs"
+GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
+SHA256_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")  # DER DigestInfo for SHA-256
 SCRYPT = dict(n=2 ** 14, r=8, p=1, dklen=32, maxmem=64 * 1024 * 1024)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
   auth_salt BLOB NOT NULL, auth_hash BLOB NOT NULL, wrapped_key TEXT NOT NULL,
-  recovery_salt BLOB NOT NULL, recovery_hash BLOB NOT NULL, created INTEGER NOT NULL);
+  recovery_salt BLOB NOT NULL, recovery_hash BLOB NOT NULL, created INTEGER NOT NULL,
+  google_sub TEXT);
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY, token_hash BLOB UNIQUE NOT NULL,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -124,15 +135,78 @@ class Limiter:
             self.fails.pop(key, None)
 
 
+def b64url(s):
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+class Google:
+    """Checks a Google ID token: signature, audience, issuer, expiry and a verified email."""
+
+    def __init__(self, client_id):
+        self.client_id, self.keys, self.expires, self.lock = client_id, {}, 0, threading.Lock()
+
+    def load_keys(self, force=False):
+        with self.lock:
+            if self.keys and not force and time.time() < self.expires:
+                return
+            req = urllib.request.Request(GOOGLE_CERTS, headers={"User-Agent": "Aura-Web accounts"})
+            try:
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    data, cache = json.loads(r.read()), r.headers.get("Cache-Control", "")
+            except Exception:
+                if self.keys:
+                    return
+                raise ApiError(502, "Couldn't reach Google to check your sign-in. Try again.")
+            age = re.search(r"max-age=(\d+)", cache)
+            self.keys = {k["kid"]: (int.from_bytes(b64url(k["n"]), "big"), int.from_bytes(b64url(k["e"]), "big"))
+                         for k in data.get("keys", []) if k.get("kty") == "RSA" and k.get("kid")}
+            self.expires = time.time() + min(int(age.group(1)) if age else 3600, 86400)
+
+    def verify(self, token):
+        if not self.client_id:
+            raise ApiError(404, "Sign in with Google isn't set up on this server.")
+        try:
+            head, body, sig = str(token).split(".")
+            header, claims, signature = json.loads(b64url(head)), json.loads(b64url(body)), b64url(sig)
+        except Exception:
+            raise ApiError(400, "Google's sign-in answer was malformed.")
+        if header.get("alg") != "RS256":
+            raise ApiError(401, "Google's sign-in couldn't be verified.")
+        self.load_keys()
+        if header.get("kid") not in self.keys:
+            self.load_keys(force=True)
+        key = self.keys.get(header.get("kid"))
+        if not key:
+            raise ApiError(401, "Google's sign-in couldn't be verified.")
+        n, e = key
+        size = (n.bit_length() + 7) // 8
+        digest = SHA256_PREFIX + hashlib.sha256(f"{head}.{body}".encode()).digest()
+        expected = b"\x00\x01" + b"\xff" * (size - len(digest) - 3) + b"\x00" + digest
+        if len(signature) != size or not hmac.compare_digest(pow(int.from_bytes(signature, "big"), e, n).to_bytes(size, "big"), expected):
+            raise ApiError(401, "Google's sign-in couldn't be verified.")
+        t = time.time()
+        if claims.get("aud") != self.client_id or claims.get("iss") not in GOOGLE_ISSUERS:
+            raise ApiError(401, "That Google sign-in was meant for a different app.")
+        if not isinstance(claims.get("exp"), (int, float)) or claims["exp"] < t - 60 or claims.get("iat", 0) > t + 300:
+            raise ApiError(401, "That Google sign-in has expired. Try again.")
+        if claims.get("email_verified") not in (True, "true") or not claims.get("email") or not claims.get("sub"):
+            raise ApiError(403, "Your Google account's email address isn't verified.")
+        return {"sub": str(claims["sub"]), "email": clean_email(claims["email"]), "name": clean_name(claims.get("name"), claims["email"])}
+
+
 class Accounts:
-    def __init__(self, folder=DATA):
+    def __init__(self, folder=DATA, google_client_id=GOOGLE_CLIENT_ID):
         os.makedirs(folder, exist_ok=True)
         self.path = os.path.join(folder, "aura.db")
         self.limiter = Limiter()
         self.write = threading.Lock()
+        self.google = Google(google_client_id)
         with self.db() as c:
             c.execute("PRAGMA journal_mode=WAL")
             c.executescript(SCHEMA)
+            if "google_sub" not in [r["name"] for r in c.all("PRAGMA table_info(users)")]:
+                c.execute("ALTER TABLE users ADD COLUMN google_sub TEXT")
+            c.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_google ON users(google_sub) WHERE google_sub IS NOT NULL")
 
     def db(self):
         c = sqlite3.connect(self.path, timeout=15)
@@ -150,11 +224,20 @@ class Accounts:
             if len(parts) > 2:
                 raise ApiError(404, "No such address.")
             if route == "health" and method == "GET":
-                return self.json({"accounts": True, "quota": QUOTA})
+                return self.json({"accounts": True, "quota": QUOTA, "google": self.google.client_id or None})
             if route in ("signup", "login", "recover") and method == "POST":
                 body = self.body_json(headers, read_body)
                 return self.json(getattr(self, route)(body, client_ip))
+            if route == "google" and method == "POST" and arg in (None, "signup"):
+                body = self.body_json(headers, read_body)
+                return self.json(self.google_signup(body, client_ip) if arg else self.google_login(body, client_ip))
             user, session = self.authenticate(headers)
+            if route == "google" and arg == "link" and method == "POST":
+                return self.json(self.google_link(user, self.body_json(headers, read_body), client_ip))
+            if route == "google" and not arg and method == "DELETE":
+                with self.write, self.db() as c:
+                    c.execute("UPDATE users SET google_sub=NULL WHERE id=?", (user,))
+                return self.json({"ok": True})
             if route == "me":
                 if method == "GET":
                     return self.json(self.me(user, session))
@@ -257,7 +340,7 @@ class Accounts:
         return token
 
     def public_user(self, row):
-        return {"id": row["id"], "email": row["email"], "name": row["name"], "created": row["created"]}
+        return {"id": row["id"], "email": row["email"], "name": row["name"], "created": row["created"], "google": bool(row["google_sub"])}
 
     def signup(self, b, ip):
         email = clean_email(b.get("email"))
@@ -268,12 +351,12 @@ class Accounts:
         self.limiter.check(*limits)
         auth_salt, rec_salt = secrets.token_bytes(16), secrets.token_bytes(16)
         user = secrets.token_hex(12)
-        row = {"id": user, "email": email, "name": clean_name(b.get("name"), email), "created": now()}
+        row = {"id": user, "email": email, "name": clean_name(b.get("name"), email), "created": now(), "google": False}
         with self.write, self.db() as c:
             if c.one("SELECT 1 FROM users WHERE email=?", (email,)):
                 self.limiter.fail(*limits)
                 raise ApiError(409, "There's already an account with this email. Log in instead.")
-            c.execute("INSERT INTO users VALUES (?,?,?,?,?,?,?,?,?)",
+            c.execute("INSERT INTO users (id, email, name, auth_salt, auth_hash, wrapped_key, recovery_salt, recovery_hash, created) VALUES (?,?,?,?,?,?,?,?,?)",
                       (user, email, row["name"], auth_salt, stretch(auth, auth_salt), wk, rec_salt, stretch(recovery, rec_salt), row["created"]))
             token = self.new_session(c, user, b.get("device"))
         return {"token": token, "user": row, "wrappedKey": wk}
@@ -294,6 +377,56 @@ class Accounts:
         with self.write, self.db() as c:
             token = self.new_session(c, row["id"], b.get("device"))
         return {"token": token, "user": self.public_user(row), "wrappedKey": row["wrapped_key"]}
+
+    # ---- Sign in with Google ----------------------------------------------------------------
+    def google_identity(self, b, ip):
+        limits = (("google:" + ip, 40),)
+        self.limiter.check(*limits)
+        try:
+            return self.google.verify(b.get("credential"))
+        except ApiError:
+            self.limiter.fail(*limits)
+            raise
+
+    def google_login(self, b, ip):
+        """An existing account (by Google ID, or by the same verified email, which links it) gets a
+        session and its locked data key; the browser unlocks it with the passphrase. A new Google
+        user is asked to choose a library passphrase first."""
+        g = self.google_identity(b, ip)
+        with self.write, self.db() as c:
+            row = c.one("SELECT * FROM users WHERE google_sub=?", (g["sub"],)) or c.one("SELECT * FROM users WHERE email=?", (g["email"],))
+            if not row:
+                return {"needsSetup": True, "email": g["email"], "name": g["name"]}
+            if not row["google_sub"]:
+                c.execute("UPDATE users SET google_sub=? WHERE id=?", (g["sub"], row["id"]))
+            token = self.new_session(c, row["id"], b.get("device"))
+            row = c.one("SELECT * FROM users WHERE id=?", (row["id"],))
+        return {"token": token, "user": self.public_user(row), "wrappedKey": row["wrapped_key"]}
+
+    def google_signup(self, b, ip):
+        g = self.google_identity(b, ip)
+        auth = key32(b.get("authKey"), "sign-in key")
+        recovery = key32(b.get("recoveryKey"), "recovery check")
+        wk = wrapped(b.get("wrappedKey"))
+        auth_salt, rec_salt = secrets.token_bytes(16), secrets.token_bytes(16)
+        user = secrets.token_hex(12)
+        row = {"id": user, "email": g["email"], "name": clean_name(b.get("name") or g["name"], g["email"]), "created": now(), "google": True}
+        with self.write, self.db() as c:
+            if c.one("SELECT 1 FROM users WHERE email=? OR google_sub=?", (g["email"], g["sub"])):
+                raise ApiError(409, "There's already an account for this Google account. Sign in instead.")
+            c.execute("INSERT INTO users (id, email, name, auth_salt, auth_hash, wrapped_key, recovery_salt, recovery_hash, created, google_sub) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                      (user, g["email"], row["name"], auth_salt, stretch(auth, auth_salt), wk, rec_salt, stretch(recovery, rec_salt), row["created"], g["sub"]))
+            token = self.new_session(c, user, b.get("device"))
+        return {"token": token, "user": row, "wrappedKey": wk}
+
+    def google_link(self, user, b, ip):
+        g = self.google_identity(b, ip)
+        with self.write, self.db() as c:
+            other = c.one("SELECT id FROM users WHERE google_sub=?", (g["sub"],))
+            if other and other["id"] != user:
+                raise ApiError(409, "That Google account already signs in to a different Aura account.")
+            c.execute("UPDATE users SET google_sub=? WHERE id=?", (g["sub"], user))
+        return {"ok": True, "googleEmail": g["email"]}
 
     def recover(self, b, ip):
         """A forgotten password: the recovery code proves who you are and unlocks your data key."""
