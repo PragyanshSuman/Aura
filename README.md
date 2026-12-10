@@ -9,6 +9,9 @@
 The web version of Aura: a library, a paper-like reader, a companion that only knows the pages you've read,<br>
 a 3D reading room you can walk around, and study groups. It runs in your browser, works offline, and keeps your books private.
 
+### [**Open Aura →**](https://aura.prags-codes.workers.dev)
+
+[![Live app](https://img.shields.io/badge/live-aura.prags--codes.workers.dev-d4af6a?style=flat-square&labelColor=1a140e)](https://aura.prags-codes.workers.dev)
 ![Plain JavaScript](https://img.shields.io/badge/JavaScript-no%20build%20step-d4af6a?style=flat-square&labelColor=1a140e)
 ![Installable app](https://img.shields.io/badge/PWA-installable%20%26%20offline-d4af6a?style=flat-square&labelColor=1a140e)
 ![End-to-end encrypted](https://img.shields.io/badge/accounts-end--to--end%20encrypted-d4af6a?style=flat-square&labelColor=1a140e)
@@ -17,7 +20,7 @@ a 3D reading room you can walk around, and study groups. It runs in your browser
 ![Runs on Cloudflare or Node](https://img.shields.io/badge/server-Cloudflare%20%C2%B7%20Node-d4af6a?style=flat-square&labelColor=1a140e)
 [![Checks](https://github.com/PragyanshSuman/Aura/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/PragyanshSuman/Aura/actions/workflows/checks.yml)
 
-[Quick start](#quick-start) · [The reader](#the-reader) · [Reading room](#the-reading-room) · [Library](#your-library) · [Accounts and privacy](#accounts-and-privacy) · [Put it online](#put-it-online) · [Keyboard](#made-for-laptops) · [How it's built](#how-its-built)
+[**Live app**](https://aura.prags-codes.workers.dev) · [Quick start](#quick-start) · [The reader](#the-reader) · [Reading room](#the-reading-room) · [Library](#your-library) · [Accounts and privacy](#accounts-and-privacy) · [Put it online](#put-it-online) · [Keyboard](#made-for-laptops) · [How it's built](#how-its-built)
 
 <br>
 
@@ -38,6 +41,10 @@ a 3D reading room you can walk around, and study groups. It runs in your browser
 <br>
 
 ## Quick start
+
+**Just want to read?** Open **[aura.prags-codes.workers.dev](https://aura.prags-codes.workers.dev)** in any modern browser. Nothing to install: add a book, or pick a free classic in Discover. To keep Aura as an app, use the install icon in the address bar on a computer or Android, or **Share → Add to Home Screen** on an iPhone or iPad.
+
+To run your own copy:
 
 Aura is plain HTML, CSS and JavaScript. There's nothing to build and nothing to install apart from [Node.js](https://nodejs.org) 22.13 or later, and no packages to download.
 
@@ -223,6 +230,8 @@ An account is optional. Without one, your books, highlights and progress stay in
 <br>
 
 ## Put it online
+
+The official copy runs at **[aura.prags-codes.workers.dev](https://aura.prags-codes.workers.dev)**.
 
 Aura runs free on **Cloudflare**: the app is served from Cloudflare's network, and accounts use its free database (D1) and file storage (R2). Connect this repository in the Cloudflare dashboard and every push to `main` goes live in about a minute, while every push to `dev` gets its own preview address. The first deploy creates the database and the storage by itself.
 
