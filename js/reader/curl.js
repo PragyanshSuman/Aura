@@ -50,6 +50,8 @@ export class Turn {
       this.shade = document.createElement("div"); this.shade.className = "shade"; this.shadeStrip = document.createElement("div"); this.shade.append(this.shadeStrip); this.layer.append(this.shade);
     }
     this.top = sheetOf(earlier); this.layer.append(this.top);
+    // The spine's shading belongs to the pages lying flat, so it goes over them but under the leaf.
+    if (spread && !vertical) for (const k of ["surface", "gutter"]) { const g = document.createElement("div"); g.className = k; this.layer.append(g); }
     if (mode === "CURL") {
       this.flapWrap = document.createElement("div"); this.flapWrap.className = "flap-wrap";
       this.flap = document.createElement("div"); this.flap.className = "flap-face";

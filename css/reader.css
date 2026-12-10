@@ -13,13 +13,47 @@
 .stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .book-frame { position: relative; width: 100%; height: 100%; background: var(--bg); }
 .reader-root.textured .book-frame { background-image: var(--paper-tex); background-size: 256px 256px; }
-.reader-root.depth .book-frame.spread { width: calc(100% - 56px); height: calc(100% - 28px); border-radius: 4px; box-shadow: 0 18px 50px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .4); }
-.reader-root.depth .book-frame.spread::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 90px; transform: translateX(-50%); pointer-events: none; z-index: 4;
-  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, calc(.05 + var(--dark) * .1)) 38%, rgba(0, 0, 0, calc(.16 + var(--dark) * .2)) 50%, rgba(0, 0, 0, calc(.05 + var(--dark) * .1)) 62%, transparent); }
-.page-edges { position: absolute; top: 3px; bottom: 3px; width: 0; pointer-events: none; z-index: 0; }
+/* An open book: room either side for the page blocks (up to 30 px each), a soft lift off the desk. */
+.reader-root.depth .book-frame.spread { width: calc(100% - 104px); height: calc(100% - 28px); border-radius: 3px;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, .5), 0 3px 8px rgba(0, 0, 0, .35); }
+/* The gutter: each page curves down into the spine, catching a little light just before it turns
+   away into shadow, with a fine crease where the two halves meet. During a turn the curl layer
+   carries its own copy, between the pages lying flat and the leaf in the air. */
+.reader-root.depth .book-frame.spread::after, .reader-root.depth .curl .gutter { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 150px; transform: translateX(-50%); pointer-events: none; z-index: 4;
+  background:
+    linear-gradient(90deg, transparent 49.6%, rgba(0, 0, 0, calc(.22 + var(--dark) * .25)) 50%, transparent 50.4%),
+    linear-gradient(90deg,
+      transparent 0,
+      rgba(255, 255, 255, calc(.05 - var(--dark) * .04)) 20%,
+      rgba(0, 0, 0, calc(.03 + var(--dark) * .06)) 32%,
+      rgba(0, 0, 0, calc(.10 + var(--dark) * .14)) 42%,
+      rgba(0, 0, 0, calc(.24 + var(--dark) * .26)) 48.5%,
+      rgba(0, 0, 0, calc(.30 + var(--dark) * .3)) 50%,
+      rgba(0, 0, 0, calc(.22 + var(--dark) * .24)) 51.5%,
+      rgba(0, 0, 0, calc(.08 + var(--dark) * .12)) 58%,
+      rgba(0, 0, 0, calc(.02 + var(--dark) * .05)) 68%,
+      rgba(255, 255, 255, calc(.04 - var(--dark) * .03)) 80%,
+      transparent 100%); }
+/* The whole page surface: a faint fall-off toward the fore-edge and toward the spine. */
+.reader-root.depth .book-frame.spread::before, .reader-root.depth .curl .surface { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4; border-radius: inherit;
+  background: linear-gradient(90deg, rgba(0, 0, 0, calc(.06 + var(--dark) * .1)) 0, transparent 7%, transparent 38%, rgba(0, 0, 0, calc(.035 + var(--dark) * .05)) 50%, transparent 62%, transparent 93%, rgba(0, 0, 0, calc(.06 + var(--dark) * .1)) 100%); }
+
+/* The page blocks: many fine leaf edges, shaded toward the covers, a little shorter at the outside
+   where the block rounds away. Their width changes with every turn, timed to the curl. */
+.page-edges { position: absolute; top: 2px; bottom: 2px; width: 0; pointer-events: none; z-index: 0; transition: width .56s cubic-bezier(.45, .05, .25, 1); filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .35)); }
 .page-edges.l { right: 100%; } .page-edges.r { left: 100%; }
-.page-edges i { position: absolute; top: 0; bottom: 0; width: 100%; background: repeating-linear-gradient(90deg, #e9e1cf 0 1px, #cfc4ad 1px 2px); border-radius: 2px; }
-.reader-root[data-theme="NIGHT"] .page-edges i, .reader-root[data-theme="BLACK"] .page-edges i, .reader-root[data-theme="CONTRAST"] .page-edges i { background: repeating-linear-gradient(90deg, #3a3b3f 0 1px, #222326 1px 2px); }
+.page-edges i { position: absolute; inset: 0; border-radius: 2px;
+  --e1: #efe7d6; --e2: #cdbfa4; --shadeE: rgba(60, 40, 20, .28);
+  background:
+    linear-gradient(270deg, var(--shadeE), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, .25), transparent 12%, transparent 88%, rgba(0, 0, 0, .18)),
+    repeating-linear-gradient(90deg, var(--e1) 0 .9px, var(--e2) .9px 1.7px); }
+.page-edges.l i { transform: scaleX(-1); }
+.page-edges.r i, .page-edges.l i { clip-path: polygon(0 0, 100% 3px, 100% calc(100% - 3px), 0 100%); }
+.reader-root[data-theme="SEPIA"] .page-edges i { --e1: #ecdcbd; --e2: #c8b18a; }
+.reader-root[data-theme="NIGHT"] .page-edges i, .reader-root[data-theme="BLACK"] .page-edges i, .reader-root[data-theme="CONTRAST"] .page-edges i { --e1: #3b3c40; --e2: #232427; --shadeE: rgba(0, 0, 0, .45); }
+@media (prefers-reduced-motion: reduce) { .page-edges { transition: none; } }
+.reader-root.depth .curl .gutter, .reader-root.depth .curl .surface { z-index: auto; }
 .viewport { position: absolute; overflow: hidden; z-index: 1; }
 .flow { position: absolute; left: 0; top: 0; height: 100%; column-fill: auto; will-change: transform; outline: none; }
 .flow.turning { transition: transform .32s cubic-bezier(.3, .7, .2, 1); }

@@ -150,10 +150,7 @@ export class Reader {
     const sr = this.stage.getBoundingClientRect();
     this.geo = this.pager.configure(this.s, { doc: this.doc, stageW: sr.width, stageH: sr.height });
     this.flowEl.classList.toggle("focus", !!this.s.focusMode);
-    const p = Math.min(1, this.posOf(this.pos || { block: 0, offset: 0 }) / Math.max(1, this.len));
-    const max = this.geo.spread ? 10 : 0;
-    this.frame.querySelector(".page-edges.l").style.width = `${max * p}px`;
-    this.frame.querySelector(".page-edges.r").style.width = `${max * (1 - p)}px`;
+    this.paintStack(false);
   }
 
   onSettings(s) {
@@ -242,6 +239,23 @@ export class Reader {
     };
   }
 
+  /**
+   * The page block on each side of an open book. Its full thickness follows the book's length
+   * (about a third of a pixel per leaf, between 6 and 30 px), and read pages move from the right
+   * block to the left one. On a turn the change plays out over the same time as the page curl.
+   */
+  paintStack(animate) {
+    const l = this.frame.querySelector(".page-edges.l"), r = this.frame.querySelector(".page-edges.r");
+    if (!this.geo?.spread || this.doc) { l.style.width = r.style.width = "0px"; return; }
+    // Leaves from the text length (about 1,400 characters a page), so the size stays put while
+    // chapters are still being measured.
+    const leaves = Math.max(1, this.len / 1400 / 2);
+    const T = Math.max(6, Math.min(30, leaves * 0.34));
+    const p = Math.min(1, Math.max(0, this.posOf(this.pos || { block: 0, offset: 0 }) / Math.max(1, this.len)));
+    for (const el of [l, r]) el.style.transitionDuration = animate ? "" : "0s";
+    l.style.width = `${(T * p).toFixed(2)}px`; r.style.width = `${(T * (1 - p)).toFixed(2)}px`;
+  }
+
   /** After any move: remember the place, mark what's on screen, update chrome. */
   afterMove(sequential) {
     this.pos = this.pager.startPos();
@@ -251,8 +265,7 @@ export class Reader {
     this.updateFocus();
     this.scheduleDwell(sequential);
     this.saveSoon();
-    const p = Math.min(1, this.posOf(this.pos) / Math.max(1, this.len));
-    if (this.geo.spread) { this.frame.querySelector(".page-edges.l").style.width = `${10 * p}px`; this.frame.querySelector(".page-edges.r").style.width = `${10 * (1 - p)}px`; }
+    this.paintStack(sequential);
     this.checkHints();
     this.desk?.onMove();
   }
