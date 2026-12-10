@@ -1,6 +1,6 @@
 // Offline: the app itself is cached when first opened, so Aura opens and reads without a connection.
 // Your books live in IndexedDB, not here. Dictionary shards, PDF fonts and covers are cached as they're used.
-const VERSION = "aura-1.5.0";
+const VERSION = "aura-1.5.1";
 const SHELL = [
   "js/core/account.js", "js/data/account.js", "js/ui/account.js", "js/data/server.js",
   "./", "privacy.html", "terms.html", "js/legal.js", "css/legal.css", "js/theme-boot.js",
@@ -70,9 +70,19 @@ const SHELL = [
   "vendor/pdfjs/pdf.worker.min.mjs",
 ];
 
+// Some hosts answer "index.html" with a redirect to "/" (Cloudflare does). A page that came through a
+// redirect can't be handed to the browser as a navigation, so the cache keeps a plain copy instead.
+const plain = async (res) => res.redirected
+  ? new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: res.headers })
+  : res;
+
 self.addEventListener("install", (e) => {
   // "no-cache" revalidates each file, so a new version never picks up an older copy on the way in.
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "no-cache" })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => Promise.all(SHELL.map(async (u) => {
+    const res = await fetch(new Request(u, { cache: "no-cache" }));
+    if (!res.ok) throw new Error(`${u}: ${res.status}`);
+    await c.put(u, await plain(res));
+  }))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -90,7 +100,12 @@ self.addEventListener("fetch", (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin || url.pathname.includes("/proxy/") || url.pathname.includes("/api/")) return;
   e.respondWith(caches.open(VERSION).then(async (cache) => {
-    const keep = (res) => { if (res.ok && res.type === "basic") cache.put(req, res.clone()); return res; };
+    const keep = async (res) => {
+      if (!res.ok || res.type !== "basic") return res;
+      res = await plain(res);
+      cache.put(req, res.clone());
+      return res;
+    };
     if (IMMUTABLE.test(url.pathname) || !DEV) {
       const hit = await cache.match(req, { ignoreSearch: true });
       if (hit) return hit;
@@ -99,7 +114,7 @@ self.addEventListener("fetch", (e) => {
     try {
       return keep(await fetch(req, { cache: "no-cache" }));
     } catch {
-      return (await cache.match(req, { ignoreSearch: true })) || (req.mode === "navigate" ? cache.match("index.html") : Response.error());
+      return (await cache.match(req, { ignoreSearch: true })) || (req.mode === "navigate" ? cache.match("./") : Response.error());
     }
   }));
 });

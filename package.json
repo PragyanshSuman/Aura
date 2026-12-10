@@ -1,6 +1,6 @@
 {
   "name": "aura-web",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": true,
   "description": "Aura for the web: a reading app that understands the book you're in, and never spoils it.",
   "type": "module",
