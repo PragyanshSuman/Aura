@@ -223,7 +223,7 @@ export async function renderHome(page) {
   page.append(h("section.tiles", reviewTile, saveTile, notesTile));
   store.resurfaced().then((r) => {
     if (!r) { resCard.append(h("p.small.faint", "Highlight a passage while you read and it will resurface here.")); return; }
-    resCard.append(h("blockquote", r.highlight.text.length > 280 ? r.highlight.text.slice(0, 280) + "…" : r.highlight.text), r.highlight.note ? h("p.small", r.highlight.note) : null,
+    resCard.append(h("blockquote", r.highlight.text.length > 280 ? r.highlight.text.slice(0, 280) + "…" : r.highlight.text), r.highlight.note ? h("p.small", r.highlight.note) : "",
       h("p.small.muted", `${r.entry.title}${r.entry.author ? " · " + r.entry.author : ""}`),
       h("div", h("button.btn.ghost.small", { text: "Go to the passage", onclick: () => (location.hash = `#/read/${encodeURIComponent(r.entry.id)}/${r.highlight.block}`) })));
   });
