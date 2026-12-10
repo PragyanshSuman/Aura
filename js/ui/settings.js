@@ -126,7 +126,7 @@ export function renderSettings(root) {
       h("p", h("b", `Aura ${VERSION} · web`)), h("p.muted", "The reading engine that understands the book you're in, and never spoils it."),
       h("p.small.muted", "Principles: the text is the interface · fast is a feature · never surprise the reader · respect the author · invisible, never inaccessible."),
       h("p.small.faint", "Typefaces: Cormorant Garamond and Inter, under the SIL Open Font License. "), h("p.small.faint", "Dictionary, built in and offline: WordNet 3.0, © 2006 Princeton University (WordNet licence), and Webster's Revised Unabridged Dictionary (1913), public domain via Project Gutenberg. PDF rendering: pdf.js, © Mozilla, Apache License 2.0."),
-      h("p.small", h("a", { href: "assets/licenses/OFL-CormorantGaramond.txt", target: "_blank", text: "Font licences" }), " · ", h("a", { href: "assets/licenses/WordNet-LICENSE.txt", target: "_blank", text: "WordNet licence" }), " · ", h("a", { href: "vendor/pdfjs/LICENSE", target: "_blank", text: "pdf.js licence" }))));
+      h("p.small", h("a", { href: "privacy.html", target: "_blank", text: "Privacy" }), " · ", h("a", { href: "terms.html", target: "_blank", text: "Terms" }), " · ", h("a", { href: "assets/licenses/OFL-CormorantGaramond.txt", target: "_blank", text: "Font licences" }), " · ", h("a", { href: "assets/licenses/WordNet-LICENSE.txt", target: "_blank", text: "WordNet licence" }), " · ", h("a", { href: "vendor/pdfjs/LICENSE", target: "_blank", text: "pdf.js licence" }))));
     if (my === gen) clear(root).append(page);
   };
   draw();

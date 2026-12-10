@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · Aura</title>
+  <meta name="description" content="What Aura keeps, what it never sees, and how to delete it.">
+  <meta name="theme-color" content="#0d0a08">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <script src="js/legal.js"></script>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/legal.css">
+</head>
+<body class="legal">
+<main>
+  <a class="back" href="./"><img src="assets/img/emblem.svg" alt=""> Back to Aura</a>
+  <h1>Privacy</h1>
+  <p class="updated">Last updated 11 December 2026</p>
+
+  <p>Aura is a reading app. It's built so that your books, notes and reading history are yours: without an account they never leave your browser, and with an account they're encrypted on your device before they're sent, with a key the server never has.</p>
+
+  <div class="note">In short: no ads, no analytics, no tracking, nothing sold. The server stores your email, your name and your encrypted library, which it can't read. You can delete all of it at any time.</div>
+
+  <h2>Without an account</h2>
+  <p>Everything stays in this browser: your books, highlights, notes, bookmarks, reading places, statistics and settings. Nothing is sent anywhere, except by the optional features listed below, and only when you use them.</p>
+
+  <h2>With an Aura account</h2>
+  <p>The server keeps:</p>
+  <ul>
+    <li><strong>Your email address and display name</strong>, to identify your account.</li>
+    <li><strong>A hash of a key made from your password.</strong> Your password itself never leaves your device: it's stretched there (600,000 rounds), and only a derived key is sent, which the server stores as a salted hash.</li>
+    <li><strong>Your library's key, locked with your password.</strong> The server can't unlock it. The same goes for a check value for your recovery code: only a hash is kept.</li>
+    <li><strong>Your encrypted library and book files</strong>: highlights, notes, bookmarks, reading places, shelves and the books themselves, all encrypted in your browser (AES-256-GCM) before upload. The server can see their sizes and when they changed, not what's in them.</li>
+    <li><strong>The devices you're signed in on</strong>: a name such as “Chrome on Windows”, when you signed in and when the device was last active, so you can sign them out from your account page.</li>
+    <li><strong>If you use Sign in with Google</strong>: your Google account ID, linked to your Aura account. Google tells Aura your name, email address and that the email is verified. Aura never gets your Google password, contacts or anything else from your Google account.</li>
+  </ul>
+  <p>Because only you hold the key, nobody running the server can read your library, and if you forget your password and lose your recovery code, it can't be recovered.</p>
+
+  <h2>Kept briefly</h2>
+  <ul>
+    <li>To slow down password guessing, failed attempts are counted against a <strong>hashed</strong> form of your IP address or email for 15 minutes.</li>
+    <li>Aura is hosted on Cloudflare, which handles your IP address to deliver the app and keeps short-lived request logs (a few days) to keep the service running. These can include the address of a page you ask Aura to save.</li>
+  </ul>
+
+  <h2>Optional features that reach other services</h2>
+  <ul>
+    <li><strong>Free classics</strong> are downloaded from Project Gutenberg, and searched through Gutendex, via Aura's server (because those sites don't allow other websites to fetch directly). They see a request from Aura, not from you.</li>
+    <li><strong>Save an article</strong> fetches the page you choose through Aura's server, the same way.</li>
+    <li><strong>Live weather</strong> in the reading room is off unless you turn it on. Then your browser asks for your location, rounds it to about 10 km, and asks Open-Meteo for the weather there.</li>
+    <li><strong>Translate</strong> opens Google Translate in a new tab, only when you choose it.</li>
+    <li><strong>Sync with a file</strong> and <strong>study groups</strong> use files and folders you choose yourself; they're encrypted with your passphrase.</li>
+  </ul>
+
+  <h2>Deleting your data</h2>
+  <ul>
+    <li><strong>Delete account</strong> on your account page removes your account, devices, library and book files from the server straight away.</li>
+    <li><strong>Log out</strong> can also remove your books from this browser, which is useful on a shared computer.</li>
+    <li>Without an account, clearing this site's data in your browser removes everything.</li>
+  </ul>
+  <p>If the server is backed up, the backups hold the same encrypted data, and they are replaced as new backups are made.</p>
+
+  <h2>Children</h2>
+  <p>Aura accounts aren't meant for children under 13.</p>
+
+  <h2>Changes and questions</h2>
+  <p>If this policy changes, the date at the top changes too. Aura is open source: you can read exactly how it handles your data, and ask questions or report a problem, at <a href="https://github.com/PragyanshSuman/Aura" rel="noopener">github.com/PragyanshSuman/Aura</a>.</p>
+
+  <footer><a href="./">Aura</a><a href="terms.html">Terms</a><a href="https://github.com/PragyanshSuman/Aura" rel="noopener">Source code</a></footer>
+</main>
+</body>
+</html>

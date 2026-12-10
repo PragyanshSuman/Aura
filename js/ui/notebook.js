@@ -14,8 +14,9 @@ async function gather() {
   const rows = [], words = [];
   for (const e of books) {
     const a = await store.getAnn(e.id);
-    for (const x of a.highlights) rows.push({ e, x });
-    for (const w of a.words) words.push({ e, w });
+    // Synced data can come from other versions of Aura (or the Android app): skip anything malformed.
+    for (const x of a.highlights || []) if (x && typeof x.text === "string") rows.push({ e, x });
+    for (const w of a.words || []) if (w && typeof w.word === "string") words.push({ e, w });
   }
   return { rows, words };
 }

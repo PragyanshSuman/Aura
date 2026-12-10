@@ -1,0 +1,15 @@
+{
+  "name": "aura-web",
+  "version": "1.5.0",
+  "private": true,
+  "description": "Aura for the web: a reading app that understands the book you're in, and never spoils it.",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server/node.js",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "dev:cloudflare": "npx wrangler@4 dev",
+    "deploy": "npx wrangler@4 deploy",
+    "migrate": "node tools/migrate.mjs"
+  }
+}

@@ -186,7 +186,7 @@ async function boot() {
 }
 
 if (location.protocol === "file:") {
-  clear(app).append(h("div.boot", h("img.boot-emblem", { src: "assets/img/emblem.svg", alt: "" }), h("div.boot-mark", "Aura"), h("p.boot-line", "Aura needs to be served over http. In this folder run: python serve.py — then open http://localhost:8090")));
+  clear(app).append(h("div.boot", h("img.boot-emblem", { src: "assets/img/emblem.svg", alt: "" }), h("div.boot-mark", "Aura"), h("p.boot-line", "Aura needs to be served over http. In this folder run: npm start — then open http://localhost:8090")));
 } else boot().catch((e) => { console.error(e); clear(app).append(h("div.boot", h("img.boot-emblem", { src: "assets/img/emblem.svg", alt: "" }), h("div.boot-mark", "Aura"), h("p.boot-line", `Couldn't open your library: ${e.message}`))); });
 
 export { route };

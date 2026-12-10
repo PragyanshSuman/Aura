@@ -11,10 +11,7 @@
   <link rel="icon" href="assets/img/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <script>
-    // Paint the right app theme from the first frame (the full settings load a moment later).
-    try { var t = localStorage.getItem("aura-ui-theme"); if (t === "light" || (t === "system" && matchMedia("(prefers-color-scheme: light)").matches)) { document.documentElement.classList.add("theme-light"); document.querySelector('meta[name="theme-color"]').setAttribute("content", "#f6f0e6"); } } catch (e) {}
-  </script>
+  <script src="js/theme-boot.js"></script>
   <link rel="preload" href="assets/fonts/cormorant_semibold.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="assets/fonts/inter_regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="css/app.css">

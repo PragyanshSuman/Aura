@@ -1,0 +1,19 @@
+# Files that stay out of the public website (Cloudflare reads this; so does server/node.js).
+.git
+.github
+.wrangler
+.vscode
+.dev.vars
+node_modules
+aura-data
+backups
+server
+tests
+tools
+docs
+__pycache__
+*.md
+*.py
+*.toml
+package.json
+package-lock.json

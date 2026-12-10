@@ -1,9 +1,9 @@
 // Offline: the app itself is cached when first opened, so Aura opens and reads without a connection.
 // Your books live in IndexedDB, not here. Dictionary shards, PDF fonts and covers are cached as they're used.
-const VERSION = "aura-1.4.4";
+const VERSION = "aura-1.5.0";
 const SHELL = [
-  "js/core/account.js", "js/data/account.js", "js/ui/account.js",
-  "./",
+  "js/core/account.js", "js/data/account.js", "js/ui/account.js", "js/data/server.js",
+  "./", "privacy.html", "terms.html", "js/legal.js", "css/legal.css", "js/theme-boot.js",
   "assets/fonts/cormorant_italic.ttf",
   "assets/fonts/cormorant_medium.ttf",
   "assets/fonts/cormorant_semibold.ttf",
@@ -71,25 +71,30 @@ const SHELL = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // "no-cache" revalidates each file, so a new version never picks up an older copy on the way in.
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "no-cache" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-// The app's own code is fetched fresh whenever you're online (so every file is the same version),
-// and comes from the cache when you're not. Big files that never change — the dictionary, fonts,
-// pdf.js — are served straight from the cache once they've been fetched.
+// Once installed, Aura opens straight from this cache: instantly, offline or not, and with every
+// file from the same version. When a new version is published, the browser notices the changed
+// sw.js, this worker installs the new files in the background, and main.js switches over.
+// While developing on localhost the code is fetched fresh every time instead, so edits show up.
+// Big files that never change (the dictionary, fonts, pdf.js) always come from the cache.
 const IMMUTABLE = /\/(assets\/(dict|fonts)|vendor)\//;
+const DEV = ["localhost", "127.0.0.1", "[::1]"].includes(self.location.hostname);
 self.addEventListener("fetch", (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin || url.pathname.includes("/proxy/") || url.pathname.includes("/api/")) return;
   e.respondWith(caches.open(VERSION).then(async (cache) => {
     const keep = (res) => { if (res.ok && res.type === "basic") cache.put(req, res.clone()); return res; };
-    if (IMMUTABLE.test(url.pathname)) {
+    if (IMMUTABLE.test(url.pathname) || !DEV) {
       const hit = await cache.match(req, { ignoreSearch: true });
-      return hit || fetch(req).then(keep);
+      if (hit) return hit;
+      if (IMMUTABLE.test(url.pathname)) return fetch(req).then(keep);
     }
     try {
       return keep(await fetch(req, { cache: "no-cache" }));

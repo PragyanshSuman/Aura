@@ -531,6 +531,9 @@ a.tile:hover { transform: translateY(-2px); }
 .acct-guest { margin: 18px 0 0; text-align: center; font-size: 13px; }
 .acct-guest a { color: var(--gold); }
 .acct-guest a:hover { text-decoration: underline; }
+.acct-legal { margin: 10px 0 0; text-align: center; font-size: 12px; }
+.acct-legal a { color: var(--muted); text-underline-offset: 2px; transition: color var(--t) var(--ease); }
+.acct-legal a:hover { color: var(--gold); }
 .acct-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
 .acct-actions.left { justify-content: flex-start; }
 .acct-check { display: flex; gap: 10px; align-items: center; margin-top: 16px; font-size: 14px; color: var(--cream); cursor: pointer; }

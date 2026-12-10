@@ -1,7 +1,11 @@
 _*
+!_headers
 node_modules/
 .DS_Store
 Thumbs.db
 *.log
 aura-data/
 __pycache__/
+.wrangler/
+.dev.vars
+backups/

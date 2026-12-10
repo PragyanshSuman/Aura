@@ -1,0 +1,25 @@
+# Response headers for the app's files. Cloudflare reads this file, and so does server/node.js,
+# so Aura behaves the same wherever it runs. (API responses set their own headers.)
+#
+# The Content-Security-Policy only lets the app run its own code (no inline scripts at all), plus
+# Google's sign-in button. It allows https: connections because Aura fetches classics, articles
+# and the weather straight from the browser when it can. tests/app.test.mjs keeps pages free of
+# inline scripts.
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https:; font-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https: data: blob:; frame-src https://accounts.google.com/gsi/; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), payment=(), usb=(), geolocation=(self)
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Strict-Transport-Security: max-age=31536000
+
+# Big files that never change between versions: fonts, the dictionary, pdf.js.
+/assets/fonts/*
+  Cache-Control: public, max-age=2592000
+/assets/dict/*
+  Cache-Control: public, max-age=2592000
+/vendor/*
+  Cache-Control: public, max-age=2592000
+/assets/img/*
+  Cache-Control: public, max-age=86400

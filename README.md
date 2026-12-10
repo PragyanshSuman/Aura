@@ -14,9 +14,10 @@ a 3D reading room you can walk around, and study groups. It runs in your browser
 ![End-to-end encrypted](https://img.shields.io/badge/accounts-end--to--end%20encrypted-d4af6a?style=flat-square&labelColor=1a140e)
 ![WebGL2](https://img.shields.io/badge/reading%20room-WebGL2-d4af6a?style=flat-square&labelColor=1a140e)
 ![No AI model](https://img.shields.io/badge/companion-no%20language%20model-d4af6a?style=flat-square&labelColor=1a140e)
-![Python standard library](https://img.shields.io/badge/server-Python%20stdlib-d4af6a?style=flat-square&labelColor=1a140e)
+![Runs on Cloudflare or Node](https://img.shields.io/badge/server-Cloudflare%20%C2%B7%20Node-d4af6a?style=flat-square&labelColor=1a140e)
+[![Checks](https://github.com/PragyanshSuman/Aura/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/PragyanshSuman/Aura/actions/workflows/checks.yml)
 
-[Quick start](#quick-start) · [The reader](#the-reader) · [Reading room](#the-reading-room) · [Library](#your-library) · [Accounts and privacy](#accounts-and-privacy) · [Keyboard](#made-for-laptops) · [How it's built](#how-its-built)
+[Quick start](#quick-start) · [The reader](#the-reader) · [Reading room](#the-reading-room) · [Library](#your-library) · [Accounts and privacy](#accounts-and-privacy) · [Put it online](#put-it-online) · [Keyboard](#made-for-laptops) · [How it's built](#how-its-built)
 
 <br>
 
@@ -38,12 +39,12 @@ a 3D reading room you can walk around, and study groups. It runs in your browser
 
 ## Quick start
 
-Aura is plain HTML, CSS and JavaScript. There's nothing to build and nothing to install apart from Python.
+Aura is plain HTML, CSS and JavaScript. There's nothing to build and nothing to install apart from [Node.js](https://nodejs.org) 22.13 or later, and no packages to download.
 
 ```sh
 git clone https://github.com/PragyanshSuman/Aura.git
 cd Aura
-python serve.py
+npm start
 ```
 
 Open **<http://localhost:8090>**, drop in an EPUB or PDF, or pick a free classic from **Discover**.
@@ -51,9 +52,9 @@ Open **<http://localhost:8090>**, drop in an EPUB or PDF, or pick a free classic
 > [!TIP]
 > Use `localhost` rather than `127.0.0.1`. Sign in with Google only works on addresses registered for its client, and browsers only allow Aura's encryption on `https://` or `localhost`.
 
-Any static web server also runs the app, but `serve.py` adds three things:
+`python serve.py` does the same, if that's what you're used to. Any static web server also runs the app, but Aura's own server adds three things:
 
-| With `serve.py` | Without it |
+| With Aura's server | Without it |
 |---|---|
 | Accounts: sign up, log in, and an encrypted copy of your library on the server | Everything still works on this device; sync uses an encrypted file instead |
 | Downloads free classics from Project Gutenberg (Gutenberg blocks direct downloads from other sites) | Search Gutenberg, then download the EPUB yourself and drop it in |
@@ -207,46 +208,69 @@ An account is optional. Without one, your books, highlights and progress stay in
 
 **The server can't read your library.**
 - Your browser stretches your password with PBKDF2 (600,000 rounds, salted with your email) and splits the result into two keys.
-- The first key proves it's you. The server stores only a scrypt hash of it.
+- The first key proves it's you. The server stores only a salted hash of it (the slow part already happened in your browser).
 - The second key locks a random 256-bit data key, which encrypts your library and every book file with AES-GCM before anything is uploaded.
 - Repeated wrong passwords are slowed down.
 
 **Sign in with Google** only proves who you are. Your library is still locked by a passphrase only you know, which you enter once on each new device. The server checks Google's signed token against Google's published keys and never sees a Google password.
 
+**Syncing is light.** Your browser keeps the last copy of your library it saw, so a sync where nothing changed is a single request of about 200 bytes. Book files go up and down only when they're new, and uploads stream straight into storage.
+
 **There is no password-reset email**, because nobody else can unlock your library. You get a recovery code when you sign up. Keep it somewhere safe; you can view it again from your account page.
-
-<details>
-<summary><b>Running Aura for other people</b></summary>
-
-Accounts live in `aura-data/aura.db`, a single SQLite file that git ignores. To open your server to others, run it behind HTTPS:
-
-```sh
-python serve.py 8090 --host 0.0.0.0
-```
-
-| Variable | What it does | Default |
-|---|---|---|
-| `AURA_HOST` | Address to listen on | `127.0.0.1` |
-| `AURA_DATA` | Where accounts are kept | `aura-data/` |
-| `AURA_QUOTA_MB` | Storage for each account | `2048` |
-| `AURA_GOOGLE_CLIENT_ID` | Your own Google OAuth client, or empty to turn Google sign-in off | Aura's client |
-
-Every address Aura is opened from, such as `http://localhost:8090` or your `https://` domain, must be listed under **Authorized JavaScript origins** for the Google client.
-
-</details>
 
 **Without an account**, you can still sync through one encrypted file in a folder you choose (Settings → Sync across devices), and it works with Aura for Android. **Study groups** share shelves and drawers through a folder you already share (Google Drive, OneDrive, Dropbox or a network drive), end-to-end encrypted, with signed changes, four roles, invites, join requests and a discussion thread for every document.
 
 <br>
 
+## Put it online
+
+Aura runs free on **Cloudflare**: the app is served from Cloudflare's network, and accounts use its free database (D1) and file storage (R2). Connect this repository in the Cloudflare dashboard and every push to `main` goes live in about a minute, while every push to `dev` gets its own preview address. The first deploy creates the database and the storage by itself.
+
+**[DEPLOY.md](DEPLOY.md)** walks through it step by step, along with Google sign-in, backups and monitoring.
+
+Nothing ties Aura to Cloudflare. The server is one set of web-standard handlers that reach storage only through two small adapters, so the same code also runs on Node on any computer or server (`npm start`), and moving takes one command:
+
+```sh
+node tools/migrate.mjs --from https://your-old-address --to https://your-new-address
+```
+
+It copies every account, encrypted library and book file, and people stay signed in. Pointed at a folder, the same command makes a backup.
+
+<details>
+<summary><b>Settings</b></summary>
+
+| Variable | What it does | Default |
+|---|---|---|
+| `AURA_QUOTA_MB` | Storage for each account | 500 on Cloudflare, 2048 on Node |
+| `AURA_MAX_FILE_MB` | Largest book file kept on the server | 95 on Cloudflare, 200 on Node |
+| `AURA_TOTAL_MB` | Stop taking new books once the server holds this much | 9000 on Cloudflare, no limit on Node |
+| `AURA_GOOGLE_CLIENT_ID` | Your own Google OAuth client, or empty to turn Google sign-in off | Aura's client |
+| `AURA_ADMIN_TOKEN` | Turns on moving and backing up the server (24 characters or more) | off |
+| `AURA_ORIGINS` | Other addresses allowed to use this server, if the app lives elsewhere | none |
+| `AURA_DATA` | Node only: where accounts are kept | `aura-data/` |
+| `AURA_HOST`, `PORT` | Node only: address and port to listen on | `127.0.0.1`, `8090` |
+
+To open a Node server to other people, run `npm start -- 8090 --host 0.0.0.0` behind HTTPS. Browsers only allow Aura's encryption on `https://` or `localhost`.
+
+</details>
+
+<br>
+
 ## How it's built
 
-No frameworks, no bundler and no runtime dependencies: native ES modules, IndexedDB, Web Crypto, WebGL2 and a service worker. The server is about 800 lines of standard-library Python.
+No frameworks, no bundler and no runtime dependencies: native ES modules, IndexedDB, Web Crypto, WebGL2 and a service worker. The server is about 1,400 lines of dependency-free JavaScript written only with web-standard APIs, so it runs unchanged on Cloudflare Workers and Node (and Deno or Bun with a connector).
 
 ```text
 index.html            the app shell
-serve.py              local server: Gutenberg and article helpers, and the accounts API
-accounts.py           accounts, sessions and the encrypted library (SQLite)
+server/core.js        the accounts API: sign-up, log-in, Google, devices, the encrypted library and book files
+server/proxy.js       free classics, catalogue search and saved articles
+server/store/         storage adapters: D1 and R2 on Cloudflare, SQLite and a folder on Node
+server/worker.js      the Cloudflare entry point     server/node.js   the Node server (npm start)
+server/schema.js      the database tables and their numbered migrations
+tests/                one API contract run on Node and inside Cloudflare's runtime, plus app checks
+_headers              security headers, read by Cloudflare and the Node server alike
+wrangler.toml         the Cloudflare setup        DEPLOY.md   putting Aura online
+privacy.html          the privacy policy          terms.html  the terms
 sw.js                 offline cache
 css/                  app, reader and room styles
 js/main.js            routing and start-up
@@ -258,11 +282,13 @@ js/room/              the 3D reading room, its screens and the secret room
 js/ui/                home, library, discover, shelves, notebook, insights, palette, articles, account, settings and study groups
 assets/               fonts, dictionary shards, images, licences and the logo artwork (assets/brand)
 vendor/pdfjs/         pdf.js, for PDFs
-tools/                builds the dictionary shards, and every app icon from the logo (make_icons.py)
+tools/                migrate.mjs (move or back up a server), and builders for the dictionary and app icons
 docs/media/           the screenshots and animations in this README
 ```
 
-**Branches.** `main` is the stable version. New work happens on `dev` and is merged into `main` when it's ready.
+**Tests.** `npm test` runs the accounts contract against the Node server, checks the offline cache, the security policy and every import, and moves a whole server through a backup. `AURA_CF_TEST=1 node --test tests/cloudflare.test.mjs` runs the same contract inside Cloudflare's runtime. GitHub runs both on every push.
+
+**Branches.** `main` is the stable version and what's live. New work happens on `dev`, which gets its own preview address, and is merged into `main` when it's ready. When releasing, raise the version in both `package.json` and `sw.js` (a test checks they match): that's how installed copies know to update.
 
 <br>
 

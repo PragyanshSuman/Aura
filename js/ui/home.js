@@ -5,6 +5,7 @@ import { initials } from "./account.js";
 import { CLASSICS, GENRES, MORE_GENRES, greeting, quoteOfTheDay } from "../data/classics.js";
 import { h, clear, icon, iconBtn, toast, dialog, confirmDialog, promptDialog, menu, layer, pickFiles, download, fmt } from "./dom.js";
 import { coverArt } from "./covers.js";
+import { serverUrl } from "../data/server.js";
 import { Export } from "../core/memory.js";
 import { QUALITY_GATE } from "../core/model.js";
 
@@ -299,7 +300,7 @@ export function renderDiscover(page) {
     clear(results).append(h("p.muted", "Searching…"));
     const local = CLASSICS.filter((c) => `${c.title} ${c.author}`.toLowerCase().includes(term.toLowerCase()));
     let hits = [];
-    for (const u of [`proxy/gutendex?search=${encodeURIComponent(term)}`, `https://gutendex.com/books/?search=${encodeURIComponent(term)}`]) {
+    for (const u of [serverUrl(`proxy/gutendex?search=${encodeURIComponent(term)}`), `https://gutendex.com/books/?search=${encodeURIComponent(term)}`]) {
       try { const r = await fetch(u); if (!r.ok) continue; const j = await r.json(); hits = (j.results || []).map((b) => ({ id: b.id, title: b.title, author: (b.authors?.[0]?.name || "").split(", ").reverse().join(" "), language: (b.languages || []).join(", ") })); break; } catch { /* next */ }
     }
     if (!hits.length) hits = local.map((c) => ({ ...c, language: "en" }));

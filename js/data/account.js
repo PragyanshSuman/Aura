@@ -7,9 +7,10 @@ import { store, bus } from "./store.js";
 import { sync } from "./sync.js";
 import { SyncCrypto } from "../core/sync.js";
 import * as K from "../core/account.js";
+import { serverUrl, SERVER } from "./server.js";
 
-const MAX_UPLOAD = 150 * 1024 * 1024;
-const url = (p) => new URL("api/" + p, document.baseURI).href;
+const MAX_UPLOAD = 150 * 1024 * 1024; // until the server says its own limit
+const url = (p) => serverUrl("api/" + p);
 
 export class ApiError extends Error { constructor(status, message, extra = {}) { super(message); this.status = status; Object.assign(this, extra); } }
 
@@ -25,11 +26,14 @@ export const account = {
   async save(patch) { this.state = { ...(this.state || {}), ...patch }; await db.put("kv", "account", this.state); bus.emit("account", this.state); },
   setStatus(s) { this.status = s; bus.emit("account-status", s); },
 
-  /** Whether this copy of Aura is running with the account server (serve.py). */
+  /** Whether this copy of Aura has an accounts server (Aura's own server, or Aura on Cloudflare). */
   async available() {
     if (this.server !== null) return this.server;
-    try { const r = await fetch(url("health"), { cache: "no-store" }); const j = r.ok ? await r.json() : {}; this.server = j.accounts === true; this.googleClientId = j.google || null; }
-    catch { this.server = false; }
+    try {
+      const r = await fetch(url("health"), { cache: "no-store" }); const j = r.ok ? await r.json() : {};
+      this.server = j.accounts === true; this.googleClientId = j.google || null;
+      this.limits = { maxFile: j.maxFile || MAX_UPLOAD, quota: j.quota || 0 };
+    } catch { this.server = false; }
     return this.server;
   },
 
@@ -41,7 +45,7 @@ export const account = {
     try { r = await fetch(url(path), { method, headers: h, body, cache: "no-store" }); }
     catch { throw new ApiError(0, "Can't reach the Aura server. Check your connection."); }
     if (r.status === 401 && auth) { await this.endedElsewhere(); throw new ApiError(401, "Your session has ended. Log in again."); }
-    if (raw) { if (!r.ok) throw new ApiError(r.status, (await r.json().catch(() => ({}))).error || `The server said ${r.status}.`); return r; }
+    if (raw) { if (!r.ok && r.status !== 304) throw new ApiError(r.status, (await r.json().catch(() => ({}))).error || `The server said ${r.status}.`); return r; }
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new ApiError(r.status, data.error || `The server said ${r.status}.`, data);
     return data;
@@ -101,7 +105,7 @@ export const account = {
     const previous = await db.get("kv", "accountOwner");
     const key = await K.importDataKey(raw);
     raw.fill(0);
-    await this.save({ token: res.token, user: res.user, key, last: 0, usage: null });
+    await this.save({ token: res.token, user: res.user, key, last: 0, usage: null, point: null });
     await db.put("kv", "accountOwner", res.user.id);
     return { user: res.user, otherAccountData: !!previous && previous !== res.user.id && store.library.length > 0 };
   },
@@ -110,7 +114,7 @@ export const account = {
     await this.forget();
     if (wipe) { await store.deleteAll(); await db.del("kv", "secret"); await db.del("kv", "accountOwner"); }
   },
-  async forget() { this.state = null; await db.del("kv", "account"); this.setStatus({ kind: "off" }); bus.emit("account", null); },
+  async forget() { this.state = null; await db.del("kv", "account"); await db.del("kv", "vaultCache"); this.setStatus({ kind: "off" }); bus.emit("account", null); },
   async endedElsewhere() {
     if (!this.state) return;
     await this.forget();
@@ -159,14 +163,23 @@ export const account = {
     return this.running;
   },
   async doSync(quiet) {
-    this.setStatus({ kind: "syncing", phase: "Merging your library" });
+    this.setStatus({ kind: "syncing", phase: "Checking for changes" });
     try {
-      let res = null, up = 0, down = 0, usage = null;
+      await this.available();
+      const maxUpload = this.limits?.maxFile || MAX_UPLOAD;
+      let res = null, up = 0, down = 0, usage = null, left = 0, vault = null;
       this.pending = false;
       const merged = new Set();
       for (let round = 0; round < 2; round++) {
         this.applying = true;
-        try { store.library.forEach((e) => merged.add(e.id)); res = await this.mergeVault(); } finally { this.applying = false; }
+        try { store.library.forEach((e) => merged.add(e.id)); vault = await this.mergeVault({ mayIdle: round === 0 }); res = vault.res; } finally { this.applying = false; }
+        if (vault.idle) {
+          // Nothing changed here or anywhere else since the last sync: one tiny request, done.
+          await this.save({ last: Date.now() });
+          this.setStatus({ kind: "ok", at: Date.now(), books: res.books, up: 0, down: 0, remoteOnly: res.remoteOnly.length });
+          return { ...res, up: 0, down: 0, idle: true };
+        }
+        this.setStatus({ kind: "syncing", phase: "Merging your library" });
         const list = await this.api("files");
         usage = list;
         const remote = new Map(list.files.map((f) => [f.id, f]));
@@ -174,8 +187,9 @@ export const account = {
         const missing = store.library.filter((e) => !remote.has(e.id));
         for (const [i, e] of missing.entries()) {
           const file = await store.getFile(e.id);
-          if (!file || file.size > MAX_UPLOAD) continue;
-          if (usage.bytes + file.size > usage.quota) { if (!quiet) this.warn("Your account's storage is full, so some books stay only in this browser."); break; }
+          if (!file) continue;
+          if (file.size + 22 > maxUpload) { left++; if (!quiet) this.warn(`“${e.title}” is larger than this server keeps (${Math.round(maxUpload / 1048576)} MB), so it stays in this browser.`); continue; }
+          if (usage.bytes + file.size > usage.quota) { left++; if (!quiet) this.warn("Your account's storage is full, so some books stay only in this browser."); break; }
           this.setStatus({ kind: "syncing", phase: `Uploading ${e.title}`, done: i, total: missing.length });
           const sealed = await K.sealFile(new Uint8Array(await file.arrayBuffer()), this.state.key, e.id);
           usage = await this.api(`files/${e.id}`, { method: "PUT", body: sealed, headers: { "Content-Type": "application/octet-stream" } });
@@ -194,14 +208,16 @@ export const account = {
             this.applying = true; merged.add(b.id);
             try { await store.importBytes(bytes, b.fileName || `${b.title}.${(b.format || "epub").toLowerCase()}`, { gutenbergId: b.gutenbergId ?? null, collections: b.collections || [] }); } finally { this.applying = false; }
             got++;
-          } catch (e) { console.error("Couldn't bring down", b.title, e); }
+          } catch (e) { left++; console.error("Couldn't bring down", b.title, e); }
         }
         down += got;
         if (!got) break; // a second round brings the new books' places and notes in
       }
       if (store.library.some((e) => !merged.has(e.id))) this.pending = true; // added during the merge
       const remoteOnly = res.remoteOnly.length - down;
-      await this.save({ last: Date.now(), usage: { files: Array.isArray(usage.files) ? usage.files.length : usage.files, bytes: usage.bytes, quota: usage.quota } });
+      // Remember this moment: the next sync can tell in one request whether anything changed.
+      const point = { version: vault.version, fp: await this.fingerprint(), filesDone: !left && remoteOnly <= 0 && !this.pending };
+      await this.save({ last: Date.now(), point, usage: { files: Array.isArray(usage.files) ? usage.files.length : usage.files, bytes: usage.bytes, quota: usage.quota } });
       this.setStatus({ kind: "ok", at: Date.now(), books: res.books, up, down, remoteOnly: Math.max(0, remoteOnly) });
       return { ...res, up, down };
     } catch (e) {
@@ -212,17 +228,41 @@ export const account = {
       return null;
     }
   },
-  async mergeVault() {
+  /** A short digest of this browser's library state (what a sync would send). */
+  async fingerprint() {
+    const snap = await sync.snapshot(); snap.written = 0;
+    return K.b64(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(snap)))));
+  },
+  /**
+   * Merges with the library on the server, moving as little as possible: the browser keeps the
+   * last copy it saw, so an unchanged library isn't downloaded again (the server answers 304),
+   * and nothing is uploaded unless this browser changed something.
+   */
+  async mergeVault({ mayIdle = false } = {}) {
+    const owner = `${SERVER.href}|${this.state.user.id}`; // a cached copy only counts for this server and account
     for (let attempt = 0; attempt < 4; attempt++) {
-      const r = await this.api("vault", { raw: true });
-      const version = r.headers.get("X-Aura-Version") || "0";
-      const bytes = new Uint8Array(await r.arrayBuffer());
+      const fp = await this.fingerprint();
+      const kept = await db.get("kv", "vaultCache");
+      const cache = kept?.user === owner ? kept : null;
+      const r = await this.api("vault", { raw: true, headers: cache ? { "If-None-Match": `"${cache.version}"` } : {} });
+      const same = r.status === 304 && cache;
+      const version = same ? cache.version : Number(r.headers.get("X-Aura-Version") || 0);
+      const bytes = same ? cache.bytes : new Uint8Array(await r.arrayBuffer());
+      const point = this.state.point;
+      const localSame = !!point && point.fp === fp;
+      if (same && localSame && mayIdle && point.filesDone && point.version === version) {
+        return { idle: true, version, res: { books: store.library.length, remoteOnly: (await db.get("kv", "syncRemote")) || [] } };
+      }
+      if (!same) await db.put("kv", "vaultCache", { user: owner, version, bytes });
       const have = bytes.length > 0;
       const salt = have ? SyncCrypto.saltOf(bytes) : SyncCrypto.newSalt();
       const { sealed, res } = await sync.mergeWith(have ? bytes : null, this.state.key, salt);
+      // Only other devices changed things: they're merged in here, and the server already has it all.
+      if (have && localSame && point.version <= version) return { version, res };
       try {
-        await this.api("vault", { method: "PUT", body: sealed, headers: { "Content-Type": "application/octet-stream", "X-Aura-Base": version } });
-        return res;
+        const put = await this.api("vault", { method: "PUT", body: sealed, headers: { "Content-Type": "application/octet-stream", "X-Aura-Base": String(version) } });
+        await db.put("kv", "vaultCache", { user: owner, version: put.version, bytes: sealed });
+        return { version: put.version, res };
       } catch (e) { if (e.status !== 409) throw e; }
     }
     throw new ApiError(409, "Other devices kept syncing at the same moment. Try again.");

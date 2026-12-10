@@ -1,0 +1,19 @@
+/* The Privacy and Terms pages: a quiet reading column on the app's own colours. */
+body.legal { margin: 0; min-height: 100vh; background: var(--bg); color: var(--cream); font: 16px/1.65 var(--sans); }
+.legal main { max-width: 720px; margin: 0 auto; padding: 56px 24px 80px; }
+.legal .back { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); text-decoration: none; font-size: 14px; transition: color var(--t) var(--ease); }
+.legal .back:hover { color: var(--gold); }
+.legal .back img { width: 28px; height: 28px; }
+.legal h1 { font: 600 44px/1.1 var(--serif); color: var(--gold-pale); margin: 28px 0 6px; letter-spacing: .2px; }
+html.theme-light .legal h1 { color: var(--gold-deep); }
+.legal .updated { color: var(--faint); font-size: 14px; margin: 0 0 32px; }
+.legal h2 { font: 600 26px/1.25 var(--serif); color: var(--gold); margin: 40px 0 10px; }
+.legal p, .legal li { color: var(--cream); }
+.legal ul { padding-left: 22px; }
+.legal li { margin: 6px 0; }
+.legal .muted { color: var(--muted); }
+.legal a { color: var(--gold); text-underline-offset: 3px; }
+.legal a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+.legal .note { border: 1px solid var(--line); background: var(--card-low); border-radius: 14px; padding: 16px 18px; margin: 24px 0; }
+.legal footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--faint); font-size: 14px; display: flex; gap: 18px; flex-wrap: wrap; }
+@media (max-width: 520px) { .legal main { padding: 32px 18px 64px; } .legal h1 { font-size: 36px; } }

@@ -1,6 +1,7 @@
 // Read it later: save a web article (or pasted text) into your library, cleaned of menus, ads
 // and clutter, so it reads like a book — with highlights, notes, the dictionary and read aloud.
 import { store } from "../data/store.js";
+import { serverUrl } from "../data/server.js";
 import { h, toast, dialog } from "./dom.js";
 
 const KEEP = new Set(["P", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE", "UL", "OL", "LI", "PRE", "CODE", "EM", "I", "STRONG", "B", "A", "BR", "HR", "TABLE", "THEAD", "TBODY", "TR", "TD", "TH", "SUP", "SUB", "FIGCAPTION", "DL", "DT", "DD", "SMALL", "MARK", "S", "U", "Q", "CITE", "ABBR"]);
@@ -8,7 +9,7 @@ const DROP = "script,style,noscript,iframe,svg,canvas,form,button,input,select,t
 const escHtml = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 async function fetchPage(url) {
-  const tries = [`proxy/fetch?url=${encodeURIComponent(url)}`, url];
+  const tries = [serverUrl(`proxy/fetch?url=${encodeURIComponent(url)}`), url];
   let last;
   for (const u of tries) {
     try {
@@ -19,7 +20,7 @@ async function fetchPage(url) {
       return { text: await r.text(), plain: type.includes("text/plain") };
     } catch (e) { last = e; }
   }
-  const err = new Error(`Couldn't fetch that page${last?.message?.startsWith("HTTP") ? ` (${last.message})` : ""}. Most sites only allow it through Aura's own server: run Aura with serve.py. Or copy the article's text and use “Paste text”.`);
+  const err = new Error(`Couldn't fetch that page${last?.message?.startsWith("HTTP") ? ` (${last.message})` : ""}. Most sites only allow it through Aura's own server, which this copy of Aura isn't using. Or copy the article's text and use “Paste text”.`);
   err.cause = last; throw err;
 }
 

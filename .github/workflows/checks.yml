@@ -1,0 +1,32 @@
+# Runs every check on each push to dev and main, and on pull requests: the accounts contract on
+# the Node server, the same contract inside Cloudflare's runtime (wrangler dev), and the app checks.
+name: Checks
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+
+jobs:
+  node:
+    name: App and Node server
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+
+  cloudflare:
+    name: Cloudflare runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/cloudflare.test.mjs
+        env:
+          AURA_CF_TEST: "1"

@@ -23,14 +23,18 @@ export async function markWelcomed() { await db.put("kv", "welcomed", true); }
 // ---- the screen -----------------------------------------------------------------------------------
 export async function renderAccount(page, mode = "login", { welcome = false } = {}) {
   page.classList.add("acct-page");
+  let gen = 0, drawing = null; // drawing: whether the view being shown (or built) is the signed-in one
   const draw = async () => {
-    clear(page);
-    if (!(await account.available())) return page.append(serverNeeded());
-    if (account.signedIn()) return page.append(await profile(draw));
-    page.append(authView(mode, welcome, (m) => { mode = m; draw(); }));
+    const my = ++gen; // a newer draw wins; an older one that finishes late is dropped
+    drawing = account.signedIn();
+    const view = !(await account.available()) ? serverNeeded() : account.signedIn() ? await profile(draw) : authView(mode, welcome, (m) => { mode = m; draw(); });
+    if (my !== gen) return;
+    clear(page); page.append(view);
   };
   await draw();
-  const offs = [bus.on("account", () => { if (!page.isConnected) return; if (account.signedIn() !== !!page.querySelector(".acct-profile")) draw(); })];
+  // Redraw only when signing in or out changes which view belongs here (saving fresh account
+  // details while drawing also announces "account", and must not start another draw).
+  const offs = [bus.on("account", () => { if (!page.isConnected) return; if (account.signedIn() !== drawing) draw(); })];
   return () => offs.forEach((off) => off());
 }
 
@@ -38,8 +42,8 @@ function serverNeeded() {
   return h("section.acct-card.glass.acct-narrow",
     h("div.acct-mark", { html: icon("cloud", 30) }),
     h("h1.h1", "Accounts need the Aura server"),
-    h("p.muted", "This copy of Aura is running on a plain web server, so there's nowhere to keep accounts. Start Aura with its own server and accounts appear here:"),
-    h("pre.acct-code", "python serve.py"),
+    h("p.muted", "This copy of Aura is running on a plain web server, so there's nowhere to keep accounts. Start Aura with its own server (or put it on Cloudflare) and accounts appear here:"),
+    h("pre.acct-code", "npm start"),
     h("p.small.faint", "Everything else works without an account: your books, highlights and progress stay in this browser, and you can still sync with an encrypted file in Settings."),
     h("div.acct-actions", h("a.btn.ghost", { href: "#/home", text: "Back to my library" })));
 }
@@ -72,6 +76,7 @@ function authView(mode, welcome, go) {
   card.append(mode === "signup" ? signupForm() : mode === "recover" ? recoverForm(go) : loginForm(go));
   card.append(h("p.acct-guest", h("a", { href: "#/home", onclick: () => markWelcomed(), text: welcome ? "Start reading without an account" : "Continue without an account" }),
     h("span.faint", " · your books stay in this browser")));
+  card.append(h("p.acct-legal.faint", mode === "signup" ? "By creating an account you agree to the " : "", h("a", { href: "terms.html", target: "_blank", text: "Terms" }), mode === "signup" ? " and the " : " · ", h("a", { href: "privacy.html", target: "_blank", text: mode === "signup" ? "Privacy policy" : "Privacy" }), mode === "signup" ? "." : ""));
   wrap.append(pitch, card);
   return wrap;
 }
@@ -353,7 +358,8 @@ async function profile(redraw) {
     h("p.small.muted", "Removes your account and everything stored with it from the server: your encrypted library and book files. Books in this browser stay unless you choose to remove them too."),
     h("div.acct-actions.left", h("button.btn.danger.small", { text: "Delete my account…", onclick: () => deleteDialog() })));
 
-  const offs = [bus.on("account-status", () => { if (!box.isConnected) return offs.forEach((o) => o()); paint(); if (account.status.kind === "ok") redraw(); })];
+  // Refresh the figures only when a sync actually moved books; an idle sync just updates the status line.
+  const offs = [bus.on("account-status", () => { if (!box.isConnected) return offs.forEach((o) => o()); paint(); const st = account.status; if (st.kind === "ok" && (st.up || st.down)) redraw(); })];
   box.append(head, h("div.acct-grid", syncCard, devCard, secCard, danger));
   return box;
 }

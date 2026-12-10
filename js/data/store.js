@@ -7,6 +7,7 @@ import { IngestError } from "../ingest/assembler.js";
 import { bookLength, LayoutKind, QUALITY_GATE } from "../core/model.js";
 import { emptyAnnotations, Resurface } from "../core/memory.js";
 import { zipStore } from "../ingest/zip.js";
+import { serverUrl } from "./server.js";
 
 export const SIZES = [13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 26, 28, 31, 34, 38, 42];
 
@@ -255,7 +256,7 @@ export const store = {
 
   // ---- Project Gutenberg ----------------------------------------------------------------------
   async downloadGutenberg(id, title, onProgress) {
-    const urls = [`proxy/gutenberg/${id}`, `https://www.gutenberg.org/cache/epub/${id}/pg${id}-images.epub`, `https://www.gutenberg.org/ebooks/${id}.epub3.images`];
+    const urls = [serverUrl(`proxy/gutenberg/${id}`), `https://www.gutenberg.org/cache/epub/${id}/pg${id}-images.epub`, `https://www.gutenberg.org/ebooks/${id}.epub3.images`];
     let lastErr = null;
     for (const u of urls) {
       try {
@@ -267,7 +268,7 @@ export const store = {
         return await this.importBytes(bytes, `${title || "gutenberg-" + id}.epub`, { gutenbergId: id });
       } catch (e) { lastErr = e; }
     }
-    const err = new Error(`Your browser couldn't download this book directly (Project Gutenberg doesn't allow downloads from other websites). Run Aura with serve.py, or download the EPUB from gutenberg.org/ebooks/${id} and drop it here.`);
+    const err = new Error(`Your browser couldn't download this book directly (Project Gutenberg doesn't allow downloads from other websites). Open Aura from its own server (or Aura on the web), or download the EPUB from gutenberg.org/ebooks/${id} and drop it here.`);
     err.cause = lastErr; err.gutenbergId = id;
     throw err;
   },
