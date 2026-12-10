@@ -8,7 +8,7 @@ export function h(sel, props, ...kids) {
   if (m?.[2]) for (const part of m[2].match(/[.#][\w-]+/g)) part[0] === "." ? el.classList.add(part.slice(1)) : (el.id = part.slice(1));
   for (const [k, v] of Object.entries(props)) {
     if (v == null || v === false) continue;
-    if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+    if (k === "style" && typeof v === "object") { for (const [sk, sv] of Object.entries(v)) if (sk.startsWith("--")) el.style.setProperty(sk, sv); else el.style[sk] = sv; }
     else if (k === "class") el.className += " " + v;
     else if (k === "html") el.innerHTML = v;
     else if (k === "text") el.textContent = v;

@@ -1,6 +1,6 @@
 // Offline: the app itself is cached when first opened, so Aura opens and reads without a connection.
 // Your books live in IndexedDB, not here. Dictionary shards, PDF fonts and covers are cached as they're used.
-const VERSION = "aura-1.0.0";
+const VERSION = "aura-1.1.1";
 const SHELL = [
   "./",
   "assets/fonts/cormorant_italic.ttf",
@@ -28,6 +28,7 @@ const SHELL = [
   "js/core/textutil.js",
   "js/data/classics.js",
   "js/data/db.js",
+  "js/data/fulltext.js",
   "js/data/store.js",
   "js/data/sync.js",
   "js/ingest/assembler.js",
@@ -39,6 +40,7 @@ const SHELL = [
   "js/ingest/zip.js",
   "js/main.js",
   "js/reader/curl.js",
+  "js/reader/desk.js",
   "js/reader/original.js",
   "js/reader/paginator.js",
   "js/reader/panels.js",
@@ -49,10 +51,14 @@ const SHELL = [
   "js/room/room3d.js",
   "js/room/roomView.js",
   "js/room/secret.js",
+  "js/ui/articles.js",
   "js/ui/covers.js",
   "js/ui/dom.js",
   "js/ui/groups.js",
   "js/ui/home.js",
+  "js/ui/insights.js",
+  "js/ui/notebook.js",
+  "js/ui/palette.js",
   "js/ui/settings.js",
   "manifest.webmanifest",
   "vendor/pdfjs/pdf.min.mjs",
@@ -67,13 +73,23 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
+// The app's own code is fetched fresh whenever you're online (so every file is the same version),
+// and comes from the cache when you're not. Big files that never change — the dictionary, fonts,
+// pdf.js — are served straight from the cache once they've been fetched.
+const IMMUTABLE = /\/(assets\/(dict|fonts)|vendor)\//;
 self.addEventListener("fetch", (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin || url.pathname.includes("/proxy/")) return;
-  // Stale-while-revalidate: answer from the cache at once, refresh it in the background.
   e.respondWith(caches.open(VERSION).then(async (cache) => {
-    const hit = await cache.match(req, { ignoreSearch: true });
-    const fresh = fetch(req).then((res) => { if (res.ok && res.type === "basic") cache.put(req, res.clone()); return res; }).catch(() => hit || (req.mode === "navigate" ? cache.match("index.html") : Response.error()));
-    return hit || fresh;
+    const keep = (res) => { if (res.ok && res.type === "basic") cache.put(req, res.clone()); return res; };
+    if (IMMUTABLE.test(url.pathname)) {
+      const hit = await cache.match(req, { ignoreSearch: true });
+      return hit || fetch(req).then(keep);
+    }
+    try {
+      return keep(await fetch(req, { cache: "no-cache" }));
+    } catch {
+      return (await cache.match(req, { ignoreSearch: true })) || (req.mode === "navigate" ? cache.match("index.html") : Response.error());
+    }
   }));
 });

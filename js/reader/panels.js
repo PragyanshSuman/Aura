@@ -488,6 +488,9 @@ export function moreMenu(R, anchor) {
     { label: "Export highlights & notes", icon: "download", onClick: () => exportDialog(R.entry) },
     { label: R.original ? "Show Aura layout" : "Show original layout", icon: "original", onClick: () => R.showOriginal(!R.original) },
     { label: store.settings.focusMode ? "Focus mode off" : "Focus mode", icon: "eye", onClick: () => store.updateSettings({ focusMode: !store.settings.focusMode }) },
+    { label: "Notes beside the page", icon: "note", onClick: () => R.desk.toggleDock() },
+    { label: "Focus session", icon: "history", onClick: () => R.desk.startDialog() },
+    { label: "Pop out the reader", icon: "layout", onClick: () => R.desk.popOut() },
     { label: "Wind back the companion to here", icon: "wind", onClick: () => R.resetFurthestToHere() },
     { label: document.fullscreenElement ? "Leave full screen" : "Full screen", icon: "fullscreen", onClick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()) },
     { label: "Replay the gesture guide", icon: "play", onClick: () => { R.coachStep = 0; R.renderCoach(); } },
@@ -499,7 +502,7 @@ export function moreMenu(R, anchor) {
 
 export function shortcuts() {
   const rows = [["→ / Space / PgDn", "Next page"], ["← / Shift+Space / PgUp", "Previous page"], ["M", "Reading menu"], ["T", "Contents"], ["A", "Type & layout"], ["C", "Companion"], ["/ or Ctrl+F", "Search"], ["N / Shift+N", "Next / previous match"], ["B", "Ribbon (bookmark)"],
-    ["H", "Highlight the selection"], ["D", "Define the selection"], ["X", "Explain the selection"], ["R", "Read aloud / pause"], ["F", "Focus mode"], ["↑ / ↓", "Move focus between paragraphs"], ["O", "Original layout"], ["Ctrl+Z", "Undo"], ["Ctrl + / −, Ctrl+wheel", "Type size"], ["Backspace", "Back to where you were"], ["Home / End", "Start / furthest read"], ["Esc", "Close, or back to library"]];
+    ["H", "Highlight the selection"], ["D", "Define the selection"], ["X", "Explain the selection"], ["R", "Read aloud / pause"], ["F", "Focus mode"], ["N", "Notes beside the page"], ["S", "Focus session (timer and sound)"], ["P", "Pop-out reader"], ["Ctrl+K", "Command palette"], ["↑ / ↓", "Move focus between paragraphs"], ["O", "Original layout"], ["Ctrl+Z", "Undo"], ["Ctrl + / −, Ctrl+wheel", "Type size"], ["Backspace", "Back to where you were"], ["Home / End", "Start / furthest read"], ["Esc", "Close, or back to library"]];
   dialog({ title: "Keyboard shortcuts", body: h("div", { style: { display: "grid", gridTemplateColumns: "auto 1fr", gap: "8px 18px", fontSize: "14px" } }, rows.flatMap(([k, v]) => [h("span", k.split(" / ").map((x, i) => [i ? " / " : "", h("span.kbd", x)])), h("span.muted", v)])), actions: [{ label: "Close" }] });
 }
 void confirmDialog; void cardLines; void NOT_FOUND;

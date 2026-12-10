@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = {
   haptics: true, shakeToUndo: true, recapAfterDays: 3, perfHud: false, coachDone: false, hintsShown: [], ttsRate: 1, ttsVoice: "",
   pageTurn: "CURL", docFlip: true, docPaper: "A4", docLandscape: false, paperTexture: true, pageSound: true, soundVolume: 0.55,
   librarySort: "RECENT", libraryRoom: false, roomLight: "AUTO", roomSound: true, roomWeather: "CLEAR", name: "",
+  dailyGoal: 20, focusMinutes: 25, ambient: "RAIN", ambientVolume: 0.5, dockNotes: false,
 };
 
 /** Reading presets, exactly as the app defines them. */
@@ -47,7 +48,7 @@ const todayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() +
 
 export const store = {
   settings: { ...DEFAULT_SETTINGS },
-  stats: { readingSeconds: {}, shelves: [], shelvesAdded: {}, shelvesRemoved: {}, lastResurfaceDay: null, resurfaceBook: null, resurfaceHighlight: null, deletedBooks: [] },
+  stats: { readingSeconds: {}, charsRead: {}, sessions: [], shelves: [], shelvesAdded: {}, shelvesRemoved: {}, lastResurfaceDay: null, resurfaceBook: null, resurfaceHighlight: null, deletedBooks: [] },
   room: { ...DEFAULT_ROOM },
   library: [],
   device: { id: "", name: "" },
@@ -78,6 +79,36 @@ export const store = {
     const k = todayKey();
     this.stats.readingSeconds = { ...this.stats.readingSeconds, [k]: (this.stats.readingSeconds[k] || 0) + Math.round(sec) };
     this.saveStats();
+  },
+  /** Characters read forward today (for pace: words per minute and time left). */
+  addCharsRead(n) {
+    if (!(n > 0)) return;
+    const k = todayKey();
+    this.stats.charsRead = { ...(this.stats.charsRead || {}), [k]: ((this.stats.charsRead || {})[k] || 0) + Math.round(n) };
+    this.saveStats();
+  },
+  /** Your reading pace over the last 30 days, in words per minute (null until there's enough to say). */
+  pace() {
+    let chars = 0, sec = 0; const d = new Date();
+    for (let i = 0; i < 30; i++) { const k = todayKey(d); const c = (this.stats.charsRead || {})[k] || 0; if (c) { chars += c; sec += this.stats.readingSeconds[k] || 0; } d.setDate(d.getDate() - 1); }
+    if (sec < 300 || chars < 3000) return null;
+    return Math.max(80, Math.min(900, Math.round(chars / 5.7 / (sec / 60))));
+  },
+  /** Minutes it would take you to read `chars` characters. */
+  minutesFor(chars) { return Math.max(0, Math.round(chars / 5.7 / (this.pace() || 238))); },
+  todayMinutes() { return Math.round((this.stats.readingSeconds[todayKey()] || 0) / 60); },
+  addSession(s) { this.stats.sessions = [...(this.stats.sessions || []), s].slice(-200); this.saveStats(); },
+  /** Minutes per day for the past `days` days (oldest first). */
+  history(days = 365) {
+    const out = []; const d = new Date(); d.setDate(d.getDate() - days + 1);
+    for (let i = 0; i < days; i++) { const k = todayKey(d); out.push({ day: new Date(d), key: k, minutes: Math.round((this.stats.readingSeconds[k] || 0) / 60) }); d.setDate(d.getDate() + 1); }
+    return out;
+  },
+  bestStreak() {
+    const keys = Object.keys(this.stats.readingSeconds).filter((k) => this.stats.readingSeconds[k] >= 60).sort();
+    let best = 0, run = 0, prev = null;
+    for (const k of keys) { const t = new Date(k + "T12:00:00").getTime(); run = prev != null && Math.round((t - prev) / 864e5) === 1 ? run + 1 : 1; best = Math.max(best, run); prev = t; }
+    return best;
   },
   /** Minutes per day for the last 7 days, oldest first. */
   week() {
@@ -258,7 +289,7 @@ export const store = {
     for (const u of this.urlCache.values()) if (u) URL.revokeObjectURL(u);
     this.urlCache.clear(); this.bookCache.clear(); this.library = [];
     this.settings = { ...DEFAULT_SETTINGS }; this.room = { ...DEFAULT_ROOM };
-    this.stats = { readingSeconds: {}, shelves: [], shelvesAdded: {}, shelvesRemoved: {}, deletedBooks: [] };
+    this.stats = { readingSeconds: {}, charsRead: {}, sessions: [], shelves: [], shelvesAdded: {}, shelvesRemoved: {}, deletedBooks: [] };
     bus.emit("library", this.library); bus.emit("settings", this.settings);
   },
 

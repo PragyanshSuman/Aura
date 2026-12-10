@@ -12,11 +12,33 @@ Aura is plain HTML, CSS and JavaScript, with no build step and no dependencies t
 python serve.py
 ```
 
-Then open <http://localhost:8090>. Any static web server also works, for example `python -m http.server`. `serve.py` adds one thing: it fetches free classics from Project Gutenberg on the browser's behalf, because Gutenberg doesn't allow downloads made directly from other websites. Without it, search still works, and you can download an EPUB from gutenberg.org and drop it in.
+Then open <http://localhost:8090>. Any static web server also works, for example `python -m http.server`. `serve.py` adds two helpers:
+- It fetches free classics from Project Gutenberg on the browser's behalf, because Gutenberg doesn't allow downloads made directly from other websites.
+- It fetches web pages for "Save an article", for the same reason. It only fetches public web pages, never this computer or your local network.
+
+Without `serve.py`, Gutenberg search still works, and you can download an EPUB from gutenberg.org and drop it in, or paste an article's text.
 
 Open the page in Chrome or Edge to get everything. Firefox and Safari run the reader and library fully, but can't open folders, which sync and study groups need.
 
 Aura installs as an app from the browser's address bar. Once installed it works offline, opens EPUB, PDF and other book files from your system, and accepts things shared to it.
+
+## Made for laptops
+
+- **Command palette (Ctrl K, or ⌘K on a Mac).** Open any book, jump to a chapter, find a highlight, change a setting or start a session, all from the keyboard. Its last line searches inside every book at once.
+- **Keyboard everywhere.**
+  - Getting around: `g h`, `g l`, `g n` and `g i` go to Home, Library, Notebook and Insights; `c` continues reading; `/` searches; `Ctrl O` adds books; `?` lists every shortcut.
+  - In a book: `N` opens notes, `S` starts a focus session, `P` pops out the reader.
+- **Notes beside the page.** On wide screens, this book's highlights (each with its own note) and a notes pad sit to the right of the page.
+- **Focus sessions.** A quiet timer with rain, fireplace, café, wind or deep-noise ambience, made in the browser. Each session ends with a summary.
+- **Pop-out reader.** A small always-on-top window, so you can keep reading while you work. When you close it, the book picks up where you stopped.
+- **Read it later.** Paste a link, on Home, in Library or with Ctrl V anywhere, and Aura saves the article as clean text. Pasted text becomes a document.
+- **Trackpad.** A two-finger swipe turns one page; pinch changes the type size.
+- **A daily habit.**
+  - A daily goal ring and streaks.
+  - A year heatmap.
+  - Your own reading pace, which makes "time left" and "when you'll finish" estimates match you.
+  - Today's review of your highlights, with the number due shown on the installed app's icon.
+- **Install it.** Installed, Aura opens in its own window from the taskbar or dock, with shortcuts to Continue, Review, Notebook and Save an article.
 
 ## What's in it
 
@@ -41,6 +63,15 @@ Aura installs as an app from the browser's address bar. Once installed it works 
 - Footnotes, links and images open in place.
 - Documents show as paper sheets (A4, Letter, Legal, A5), and you can switch to the original layout of a PDF, EPUB or HTML file.
 - Keyboard shortcuts throughout; press `?` while reading.
+
+**Notebook and review**
+- Every highlight, note and saved word from every book, in one place: search, filter by book or colour, edit notes, copy as a quote.
+- Export everything as Markdown for Obsidian, Notion or Logseq, and saved words as CSV.
+- A daily review turns your highlights into fill-in-the-gap and which-book questions, on a spaced schedule (10 minutes, a day, 3 days, a week, 3 weeks). Answer with keys 1 to 4.
+
+**Insights**
+- Daily goal, current and best streak, minutes this week and this year, words per minute, books finished, focus sessions and words read.
+- A heatmap of your year in reading, and when you'll finish each book at your pace.
 
 **Companion**
 - Answers questions about the book using only the pages you've read, with citations. The spoiler dial sets how strict it is.
@@ -75,10 +106,10 @@ css/                  app, reader and room styles
 js/main.js            routing and start-up
 js/core/              the book model, indexing, companion, dictionary, librarian, memory, sync and group crypto
 js/ingest/            readers for EPUB, PDF, DOCX, HTML, Markdown and text
-js/data/              IndexedDB storage, library store, sync, classics
-js/reader/            pagination, page curl, rendering, panels, speech and sound
+js/data/              IndexedDB storage, library store, full-text search, sync, classics
+js/reader/            pagination, page curl, rendering, panels, speech, sound, and the desk (notes dock, focus sessions, pop-out)
 js/room/              the 3D reading room, its screens and the secret room
-js/ui/                home, library, discover, shelves, settings and study groups
+js/ui/                home, library, discover, shelves, notebook, insights, palette, articles, settings and study groups
 assets/               fonts, dictionary shards, images and licences
 vendor/pdfjs/         pdf.js, for PDFs
 tools/                builds the dictionary shards

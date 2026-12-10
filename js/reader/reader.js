@@ -1,5 +1,6 @@
 // The reader: the page, turning it, touching the words, and everything layered over it.
 import { store, bus } from "../data/store.js";
+import { Desk } from "./desk.js";
 import { h, clear, icon, iconBtn, toast, haptic, closeTop, fmt } from "../ui/dom.js";
 import { blockAt, bookLength, sectionAt, LayoutKind } from "../core/model.js";
 import { BookIndex, TEXT_KINDS, EntityKind } from "../core/index.js";
@@ -111,6 +112,7 @@ export class Reader {
     requestAnimationFrame(() => this.pager.measureAll());
 
     this.bindInput();
+    this.desk = new Desk(this);
     window.__auraReader = this;
     root.focus({ preventScroll: true });
     await store.updateEntry(this.entry.id, { lastOpened: Date.now() });
@@ -252,6 +254,7 @@ export class Reader {
     const p = Math.min(1, this.posOf(this.pos) / Math.max(1, this.len));
     if (this.geo.spread) { this.frame.querySelector(".page-edges.l").style.width = `${10 * p}px`; this.frame.querySelector(".page-edges.r").style.width = `${10 * (1 - p)}px`; }
     this.checkHints();
+    this.desk?.onMove();
   }
 
   /** The furthest-read point advances only after you've stayed on a page a moment. */
@@ -349,6 +352,9 @@ export class Reader {
       iconBtn("back", "Back to library", () => this.exit()),
       this.reachTitle = h("div.title", h("b", this.book.meta.title), h("small", "")),
       iconBtn("search", "Search in book (/)", () => panels.openSearch(this)),
+      iconBtn("note", "Notes beside the page (N)", () => this.desk.toggleDock()),
+      iconBtn("history", "Focus session (S)", () => this.desk.startDialog()),
+      iconBtn("layout", "Pop out — keep reading on top of other windows (P)", () => this.desk.popOut()),
       this.ribbonBtn = iconBtn("bookmark", "Bookmark this page (B)", () => this.toggleBookmark()),
       iconBtn("more", "More", (e) => panels.moreMenu(this, e.currentTarget)));
     this.scrub = h("input", { type: "range", min: 0, max: 1000, step: 1, value: 0, "aria-label": "Position in book" });
@@ -598,13 +604,23 @@ export class Reader {
     this.offs.push(() => document.removeEventListener("selectionchange", onSelChange));
 
     // Wheel: a notch is a page; with Ctrl it's the type size.
-    let wheelAcc = 0, wheelT = 0;
+    // A mouse wheel notch is a page. A trackpad swipe (many small, smooth deltas, then momentum) is
+    // also one page: after a turn, the rest of that gesture is ignored until the fingers rest.
+    let wheelAcc = 0, wheelT = 0, lastWheel = 0, locked = false, pinchAcc = 0;
     stage.addEventListener("wheel", (e) => {
       e.preventDefault();
-      if (e.ctrlKey) { this.changeSize(e.deltaY < 0 ? 1 : -1, e.clientX, e.clientY); return; }
-      const now = performance.now(); if (now - wheelT > 400) wheelAcc = 0;
-      wheelAcc += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      if (Math.abs(wheelAcc) > 40 && now - wheelT > 260) { wheelT = now; this.turn(wheelAcc > 0 ? 1 : -1); wheelAcc = 0; }
+      this.lastInteraction = Date.now();
+      if (e.ctrlKey) { // pinch on a trackpad, or Ctrl + wheel
+        pinchAcc += e.deltaY; if (Math.abs(pinchAcc) >= (Math.abs(e.deltaY) >= 50 ? 1 : 12)) { this.changeSize(pinchAcc < 0 ? 1 : -1, e.clientX, e.clientY); pinchAcc = 0; }
+        return;
+      }
+      const now = performance.now(), gap = now - lastWheel; lastWheel = now;
+      if (gap > 220) { locked = false; wheelAcc = 0; }
+      if (locked) return;
+      const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      const notch = e.deltaMode === 1 || Math.abs(d) >= 100;
+      wheelAcc += d;
+      if ((notch || Math.abs(wheelAcc) > 60) && now - wheelT > 200) { wheelT = now; this.turn(wheelAcc > 0 ? 1 : -1); wheelAcc = 0; locked = !notch; }
     }, { passive: false });
 
     const onKey = (e) => this.onKey(e);
@@ -651,7 +667,9 @@ export class Reader {
       case "h": case "H": { const r = this.selectionRanges(); if (r.length) { this.addHighlights(r, this.lastColor); this.clearSelection(); } break; }
       case "d": case "D": { const r = this.selectionRanges(); if (r.length) panels.define(this, r); break; }
       case "x": case "X": { const r = this.selectionRanges(); if (r.length) panels.explain(this, r); break; }
-      case "n": case "N": if (this.search.hits.length) panels.stepSearch(this, e.shiftKey ? -1 : 1); break;
+      case "n": case "N": if (this.search.hits.length) panels.stepSearch(this, e.shiftKey ? -1 : 1); else this.desk.toggleDock(); break;
+      case "s": case "S": this.desk.startDialog(); break;
+      case "p": case "P": this.desk.popOut(); break;
       case "f": case "F": store.updateSettings({ focusMode: !this.s.focusMode, preset: this.s.focusMode ? this.s.preset : "FOCUS" }); break;
       case "o": case "O": this.showOriginal(!this.original); break;
       case "Backspace": if (this.history.length) { e.preventDefault(); this.goBack(); } break;
@@ -776,6 +794,7 @@ export class Reader {
 
   close() {
     this.saveNow();
+    this.desk?.close();
     this.speech.stop(false);
     this.pager?.destroy();
     this.original?.destroy?.();

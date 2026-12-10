@@ -5,7 +5,7 @@ import { db } from "../data/db.js";
 import { h, clear, icon, toast, dialog, confirmDialog, download, pickFiles, fmt } from "./dom.js";
 
 const THEMES = [["PAPER", "Paper", "#f6f1e6", "#1e1c19"], ["SEPIA", "Sepia", "#f0e2c8", "#38291b"], ["CREAM", "Cream", "#fbf5e6", "#1a1a1a"], ["NIGHT", "Night", "#1a1b1e", "#e3ded5"], ["BLACK", "Black", "#000", "#d9d4cb"], ["CONTRAST", "Contrast", "#000", "#fff"]];
-export const VERSION = "1.0.0";
+export const VERSION = "1.1.0";
 
 const sw = (label, on, fn, sub) => h("label.switch-row", h("span.label", label, sub ? h("small", sub) : null), h("span.switch", h("input", { type: "checkbox", checked: !!on, onchange: (e) => fn(e.target.checked) }), h("span.track"), h("span.thumb")));
 const seg = (label, opts, cur, fn) => h("div", { style: { padding: "10px 0" } }, h("div", { style: { fontSize: "15px", marginBottom: "8px" } }, label), h("div.seg", opts.map(([v, t]) => h("button", { "aria-pressed": String(cur === v), text: t, onclick: () => fn(v) }))));
@@ -55,7 +55,10 @@ export function renderSettings(page) {
       sw("Reduce motion (cross-fade pages)", s.reduceMotion, (v) => set({ reduceMotion: v }), "Aura also follows your system's reduce-motion setting."),
       sw("Open into the reading room", s.libraryRoom, (v) => set({ libraryRoom: v }), "Start in the 3D library instead of Home."),
       h("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap", padding: "8px 0" } },
-        h("button.btn.ghost.small", { text: "Replay the gesture guide", onclick: () => { set({ coachDone: false, hintsShown: [] }); toast("The gesture guide will play next time you open a book."); } })),
+        h("button.btn.ghost.small", { text: "Replay the gesture guide", onclick: () => { set({ coachDone: false, hintsShown: [] }); toast("The gesture guide will play next time you open a book."); } }),
+        h("button.btn.ghost.small", { text: "Keyboard shortcuts", onclick: () => import("./palette.js").then((m) => m.shortcutsDialog()) })),
+      seg("Daily reading goal", [[0, "None"], [10, "10 min"], [20, "20 min"], [30, "30 min"], [45, "45 min"], [60, "1 hour"]], s.dailyGoal, (v) => set({ dailyGoal: v })),
+      sw("Notes beside the page on wide screens", s.dockNotes, (v) => set({ dockNotes: v }), "Your highlights and a notes pad, docked to the right of the book. Press N while reading."),
       h("p.small.faint", "Keys while reading: ← → turn, M menu, T contents, A type, C companion, / search, B ribbon, R read aloud, ? all shortcuts.")));
 
     // ---- read aloud

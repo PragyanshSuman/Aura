@@ -168,7 +168,7 @@ export async function renderHome(page) {
   const reading = lib.filter((e) => e.lastOpened && !e.finished && !e.drawer).sort((a, b) => b.lastOpened - a.lastOpened);
   const search = h("input", { type: "search", placeholder: "Search your library", "aria-label": "Search your library", onkeydown: (ev) => { if (ev.key === "Enter" && ev.target.value.trim()) location.hash = `#/library/${encodeURIComponent(ev.target.value.trim())}`; } });
   const name = store.settings.name?.trim();
-  page.append(h("div.home-top", h("label.search-pill", { html: icon("search", 20) }, search), h("div.grow", { style: { flex: 1 } }),
+  page.append(h("div.home-top", h("label.search-pill", { html: icon("search", 20) }, search, h("button.kbd-btn", { type: "button", title: "Command palette: books, chapters, highlights and commands", onclick: (ev) => { ev.preventDefault(); import("./palette.js").then((m) => m.openPalette(search.value)); }, text: navigator.platform?.startsWith("Mac") ? "⌘K" : "Ctrl K" })), h("div.grow", { style: { flex: 1 } }),
     h("button.avatar", { "aria-label": "Settings", title: "Settings", onclick: () => (location.hash = "#/settings"), text: (name || "A")[0].toUpperCase() })));
 
   const hero = h("section.hero");
@@ -177,7 +177,7 @@ export async function renderHome(page) {
   if (cont) {
     const st = await store.getState(cont.id);
     const book = store.bookCache.get(cont.id);
-    const left = Math.max(0, Math.round(((1 - cont.progress) * (cont.length || 0)) / 5.7 / 238));
+    const left = store.minutesFor((1 - cont.progress) * (cont.length || 0));
     hero.append(h("div.continue.glass", { role: "button", tabindex: "0", onclick: () => open(cont), onkeydown: (ev) => ev.key === "Enter" && open(cont) },
       coverEl(cont), h("div.meta", h("div.tiny", "Continue reading"), h("p.h2", cont.title), h("p.muted.small", cont.author),
         h("div.progress", { style: { margin: "14px 0 8px" } }, h("i", { style: { width: fmt.pct(cont.progress) } })),
@@ -195,10 +195,22 @@ export async function renderHome(page) {
   // Week and streak.
   const week = store.week(), max = Math.max(30, ...week.map((d) => d.minutes)), total = week.reduce((s, d) => s + d.minutes, 0), streak = store.streak();
   const days = ["S", "M", "T", "W", "T", "F", "S"];
-  const weekCard = h("div.week.glass", h("div", { style: { display: "flex", alignItems: "baseline", gap: "12px" } }, h("p.h3", "This week"), h("span.muted.small", `${fmt.minutes(total)} read`), h("span", { style: { flex: 1 } }), streak ? h("span.gold.small", { style: { fontWeight: 600 } }, `${streak}-day streak`) : h("span.faint.small", "Read a minute today to start a streak")),
+  const { goalRing } = await import("./insights.js");
+  const goal = store.settings.dailyGoal, todayMin = store.todayMinutes();
+  const ring = h("a.week-ring", { href: "#/insights", title: "Insights" }, goalRing(todayMin, goal, 92), h("small.muted", goal ? (todayMin >= goal ? "Goal met" : "Today's goal") : "Today"));
+  const weekCard = h("div.week.glass", ring, h("div", { style: { display: "flex", alignItems: "baseline", gap: "12px" } }, h("p.h3", "This week"), h("span.muted.small", `${fmt.minutes(total)} read`), h("span", { style: { flex: 1 } }), streak ? h("span.gold.small", { style: { fontWeight: 600 } }, `${streak}-day streak`) : h("span.faint.small", "Read a minute today to start a streak")),
     h("div.week-bars", week.map((d, i) => h("div.bar", { class: i === 6 ? "today" : "", title: `${d.day.toLocaleDateString(undefined, { weekday: "long" })}: ${fmt.minutes(d.minutes)}` }, h("i", { style: { height: `${Math.max(3, (d.minutes / max) * 100)}%` } }), h("span", days[d.day.getDay()])))));
   const resCard = h("div.resurface.glass", h("div.tiny", "From your highlights"), h("p.muted.small", "Highlights come back on a spaced schedule — 1, 3, 7, 16, 35 days — so they stick."));
   page.append(h("section.stat-grid", weekCard, resCard));
+
+  // Today's small things: review, save something to read, the notebook.
+  const reviewTile = h("a.tile.glass", { href: "#/review" }, h("span.tile-ic", { html: icon("star", 22) }), h("div", h("b", "Review"), h("small.muted", "Checking…")));
+  import("./notebook.js").then(async (m) => { const n = await m.dueCount(); reviewTile.querySelector("small").textContent = n ? `${n} highlight${n === 1 ? "" : "s"} due today` : "All caught up — come back tomorrow"; if (n) reviewTile.classList.add("due"); });
+  const link = h("input", { type: "url", placeholder: "Paste a link to read later", "aria-label": "Save an article", onkeydown: (ev) => { if (ev.key === "Enter" && ev.target.value.trim()) { const v = ev.target.value; ev.target.value = ""; import("./articles.js").then((m) => m.saveArticle(v)).catch((err) => toast(err.message, { ms: 9000 })); } } });
+  const saveTile = h("div.tile.glass.save-tile", h("span.tile-ic", { html: icon("link", 22) }), h("div.grow", h("b", "Save an article"), link),
+    h("button.btn.text.small", { text: "Paste text", onclick: () => import("./articles.js").then((m) => m.pasteTextDialog()) }));
+  const notesTile = h("a.tile.glass", { href: "#/notebook" }, h("span.tile-ic", { html: icon("note", 22) }), h("div", h("b", "Notebook"), h("small.muted", "Every highlight, in one place")));
+  page.append(h("section.tiles", reviewTile, saveTile, notesTile));
   store.resurfaced().then((r) => {
     if (!r) { resCard.append(h("p.small.faint", "Highlight a passage while you read and it will resurface here.")); return; }
     resCard.append(h("blockquote", r.highlight.text.length > 280 ? r.highlight.text.slice(0, 280) + "…" : r.highlight.text), r.highlight.note ? h("p.small", r.highlight.note) : null,
@@ -226,6 +238,7 @@ export function renderLibrary(page) {
   const sortBtn = h("button.chip", { onclick: () => menu(sortBtn, [["RECENT", "Recently read"], ["TITLE", "Title"], ["AUTHOR", "Author & series"], ["PROGRESS", "Progress"]].map(([k, l]) => ({ label: (store.settings.librarySort === k ? "✓ " : "") + l, onClick: () => { store.updateSettings({ librarySort: k }); draw(); } }))) });
   const filters = h("div.chips.scroll");
   page.append(head, h("div.toolbar", h("label.search-pill", { style: { flex: "1 1 280px", maxWidth: "460px" }, html: icon("search", 20) }, search), h("span.grow"), sortBtn,
+    h("button.btn.ghost.small", { html: `${icon("link", 16)} Save article`, onclick: () => import("./articles.js").then((m) => m.saveArticleDialog()) }),
     h("button.btn.primary.small", { html: `${icon("add", 16)} Add books`, onclick: () => addBooks() })), filters, h("div", { style: { height: "18px" } }), grid);
 
   function matches(e) {
@@ -233,6 +246,7 @@ export function renderLibrary(page) {
     if (filter === "Unread" && (e.progress > 0 || e.finished)) return false;
     if (filter === "Finished" && !e.finished) return false;
     if (filter === "Documents" && !e.drawer) return false;
+    if (filter === "Articles" && !e.article) return false;
     if (filter !== "Documents" && e.drawer && filter !== "All") return false;
     if (shelf && !e.collections.includes(shelf)) return false;
     if (q.trim()) { const s = `${e.title} ${e.author} ${e.series || ""} ${e.collections.join(" ")}`.toLowerCase(); return q.toLowerCase().split(/\s+/).every((w) => s.includes(w)); }
@@ -242,7 +256,7 @@ export function renderLibrary(page) {
     const sort = store.settings.librarySort;
     sortBtn.innerHTML = `${icon("sort", 16)} ${({ RECENT: "Recently read", TITLE: "Title", AUTHOR: "Author & series", PROGRESS: "Progress" })[sort]}`;
     clear(filters);
-    for (const f of ["All", "Reading", "Unread", "Finished", "Documents"]) filters.append(h("button.chip", { "aria-pressed": String(filter === f && !shelf), text: f, onclick: () => { filter = f; shelf = null; draw(); } }));
+    for (const f of ["All", "Reading", "Unread", "Finished", "Documents", ...(store.library.some((x) => x.article) ? ["Articles"] : [])]) filters.append(h("button.chip", { "aria-pressed": String(filter === f && !shelf), text: f, onclick: () => { filter = f; shelf = null; draw(); } }));
     for (const s of store.shelves()) filters.append(h("button.chip", { "aria-pressed": String(shelf === s), html: `${icon("shelves", 15)} ${s}`, onclick: () => { shelf = shelf === s ? null : s; filter = "All"; draw(); } }));
     const list = store.visibleLibrary().filter(matches).sort((a, b) => {
       if (sort === "TITLE") return a.title.localeCompare(b.title);

@@ -9,6 +9,8 @@ const NAV = [
   { route: "library", label: "Library", icon: "library" },
   { route: "discover", label: "Discover", icon: "discover" },
   { route: "shelves", label: "Shelves", icon: "shelves" },
+  { route: "notebook", label: "Notebook", short: "Notes", icon: "note" },
+  { route: "insights", label: "Insights", icon: "timeline" },
   { route: "room", label: "Reading room", short: "Room", icon: "room" },
   { route: "groups", label: "Study groups", short: "Groups", icon: "group" },
   { route: "settings", label: "Settings", icon: "settings" },
@@ -16,18 +18,26 @@ const NAV = [
 
 const app = document.getElementById("app");
 let shell = null, main = null, current = null, cleanup = null;
+let installPrompt = null, installBtn = null, reloadedForUpdate = false;
+// Installing makes Aura a real app on a laptop: its own window, in the taskbar or dock, offline.
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; if (installBtn) installBtn.hidden = false; });
+addEventListener("appinstalled", () => { installPrompt = null; if (installBtn) installBtn.hidden = true; toast("Aura is installed. Open it from your taskbar, dock or start menu."); });
+async function install() { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice.catch(() => null); installPrompt = null; if (installBtn) installBtn.hidden = true; }
+export { install };
 
 function buildShell() {
   clear(app);
   app.className = "lux";
   const amb = h("div.ambience", h("div.spines"));
   const rail = h("nav.rail", { "aria-label": "Main" }, h("div.brand", "Aura"),
+    h("button.rail-search", { onclick: () => import("./ui/palette.js").then((m) => m.openPalette()), title: "Command palette (Ctrl+K)" }, h("span", { html: icon("search", 18) }), h("span.grow", "Search or jump to…"), h("span.kbd", navigator.platform?.startsWith("Mac") ? "⌘K" : "Ctrl K")),
     NAV.map((n) => h("a.nav-item", { href: `#/${n.route}`, dataset: { route: n.route }, html: `${icon(n.icon)}<span>${n.label}</span>` })),
     h("div.spacer"),
+    installBtn = h("button.btn.ghost.install-btn", { hidden: !installPrompt, onclick: install, html: `${icon("download", 18)}<span>Install Aura</span>`, title: "Install as an app: its own window, in your taskbar or dock, works offline" }),
     h("button.btn.primary.add-books", { onclick: () => addBooks(), html: `${icon("add", 20)}<span>Add books</span>` }),
     h("div.rail-foot", "Your books stay in this browser. No accounts, no trackers."));
   const bar = h("nav.bottombar", { "aria-label": "Main" },
-    NAV.filter((n) => n.route !== "groups").map((n) => h("a.nav-item", { href: `#/${n.route}`, dataset: { route: n.route }, html: `${icon(n.icon, 22)}<span>${n.short || n.label}</span>` })));
+    NAV.filter((n) => !["groups", "insights", "shelves"].includes(n.route)).map((n) => h("a.nav-item", { href: `#/${n.route}`, dataset: { route: n.route }, html: `${icon(n.icon, 22)}<span>${n.short || n.label}</span>` })));
   main = h("main.main", { id: "main", tabindex: "-1" });
   shell = h("div", { style: { display: "contents" } }, amb, rail, main, bar);
   app.append(shell);
@@ -38,6 +48,11 @@ async function route() {
   const [name, ...rest] = hash.split("/");
   cleanup?.(); cleanup = null;
   while (closeTop()) { /* close any open layer */ }
+  if (name === "continue") {
+    const c = store.visibleLibrary().filter((e) => e.lastOpened && !e.finished).sort((a, b) => b.lastOpened - a.lastOpened)[0];
+    location.replace(c ? `#/read/${encodeURIComponent(c.id)}` : "#/home"); return;
+  }
+  if (name === "save") { location.replace("#/home"); setTimeout(() => import("./ui/articles.js").then((m) => m.saveArticleDialog()), 300); return; }
   if (name === "read") {
     const { openReader } = await import("./reader/reader.js");
     shell?.remove(); shell = null;
@@ -59,6 +74,9 @@ async function route() {
       case "shelves": cleanup = renderShelves(page, rest[0] ? decodeURIComponent(rest[0]) : null); break;
       case "settings": { const m = await import("./ui/settings.js"); cleanup = m.renderSettings(page); break; }
       case "groups": { const m = await import("./ui/groups.js"); cleanup = await m.renderGroups(page, rest[0]); break; }
+      case "notebook": { const m = await import("./ui/notebook.js"); cleanup = await m.renderNotebook(page, rest[0] === "words" ? "words" : "highlights"); break; }
+      case "review": { const m = await import("./ui/notebook.js"); cleanup = await m.renderNotebook(page, "review"); break; }
+      case "insights": { const m = await import("./ui/insights.js"); cleanup = m.renderInsights(page); break; }
       case "room": { const m = await import("./room/roomView.js"); page.classList.add("room-page"); cleanup = await m.renderRoom(page); break; }
       default: cleanup = await renderHome(page);
     }
@@ -66,7 +84,8 @@ async function route() {
     console.error(e);
     page.append(h("div.empty", h("p.h2", "Something went wrong."), h("p", e.message || String(e))));
   }
-  document.title = name === "home" ? "Aura" : `${NAV.find((n) => n.route === name)?.label || "Aura"} · Aura`;
+  document.title = name === "home" ? "Aura" : `${NAV.find((n) => n.route === name)?.label || (name === "review" ? "Review" : "Aura")} · Aura`;
+  if (name === "review") document.querySelector('.nav-item[data-route="notebook"]')?.setAttribute("aria-current", "page");
 }
 
 // ---- dropping files anywhere imports them ----
@@ -97,6 +116,8 @@ async function boot() {
   bus.on("settings", applyGlobalPrefs);
   coversReady();
   setupDrop();
+  const [{ installShortcuts }, { installPaste }] = await Promise.all([import("./ui/palette.js"), import("./ui/articles.js")]);
+  installShortcuts(); installPaste();
   addEventListener("hashchange", route);
   await route();
   // Opened with files (installed app, "Open with Aura").
@@ -104,7 +125,12 @@ async function boot() {
     const files = await Promise.all((params.files || []).map((fh) => fh.getFile()));
     if (files.length) importWithProgress(files);
   });
-  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => { /* offline mode unavailable */ });
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    // When a new version of Aura takes over, reload once so you're running it (unless you're mid-book).
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!hadController || reloadedForUpdate) return; reloadedForUpdate = true; if (window.__auraReader) toast("Aura was updated. It'll use the new version next time you open it."); else location.reload(); });
+    navigator.serviceWorker.register("sw.js").catch(() => { /* offline mode unavailable */ });
+  }
   addEventListener("unhandledrejection", (e) => { console.error(e.reason); });
   // Bring sync and study groups up to date quietly, when the browser still has your OK to use their folders.
   const background = async () => {
@@ -112,6 +138,10 @@ async function boot() {
     await autoSync(); await autoSyncGroups();
   };
   setTimeout(() => background().catch(() => {}), 4000);
+  // Build the search-inside-every-book index in idle moments, and show due reviews on the app icon.
+  setTimeout(() => import("./data/fulltext.js").then((m) => m.warmUp()).catch(() => {}), 8000);
+  const badge = () => import("./ui/notebook.js").then(async (m) => { const n = await m.dueCount(); if ("setAppBadge" in navigator) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }).catch(() => {});
+  setTimeout(badge, 5000); bus.on("room", () => { clearTimeout(badge.t); badge.t = setTimeout(badge, 2000); });
   let last = "";
   addEventListener("hashchange", () => { const now = location.hash; if (last.startsWith("#/read/") && !now.startsWith("#/read/")) import("./data/sync.js").then((m) => m.autoSync()).catch(() => {}); last = now; });
   last = location.hash;
