@@ -10,10 +10,21 @@ its books directly from the browser:
   /proxy/fetch?url=...         a public web page, for "Save an article" (never local or private
                                addresses, at most 8 MB)
 
-Usage:  python serve.py [port]
+It also runs Aura accounts (see accounts.py): sign up, log in, and an end-to-end encrypted copy
+of your library so it follows you to every browser you log in on.
+
+  /api/...                     accounts, sessions, the encrypted library and book files
+
+Usage:  python serve.py [port] [--host 0.0.0.0]
+
+By default only this computer can reach it. To let other people sign up, run it with
+--host 0.0.0.0 behind HTTPS (browsers only allow Aura's encryption on https:// or localhost).
+Settings: AURA_DATA (where accounts are kept, default ./aura-data), AURA_QUOTA_MB (storage per
+account, default 2048).
 """
 import http.server
 import ipaddress
+import os
 import socket
 import socketserver
 import sys
@@ -21,7 +32,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
+from accounts import Accounts
+
+HOST_AT = sys.argv.index("--host") + 1 if "--host" in sys.argv[:-1] else 0
+HOST = sys.argv[HOST_AT] if HOST_AT else os.environ.get("AURA_HOST", "127.0.0.1")
+ARGS = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and i != HOST_AT]
+PORT = int(ARGS[0]) if ARGS else 8090
+ACCOUNTS = None
 AGENT = "Aura-Web/1.0 (+local reader)"
 TYPES = {
     ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html",
@@ -73,11 +90,45 @@ def fetch(url, timeout=60):
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, **TYPES}
 
+    # ---- accounts ----
+    def api(self, method):
+        path = urllib.parse.urlparse(self.path).path
+        if not path.startswith("/api/"):
+            return False
+        read = lambda n: self.rfile.read(n) if n > 0 else b""
+        status, kind, body, extra = ACCOUNTS.handle(method, path, self.headers, read, self.client_address[0])
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in extra.items():
+            self.send_header(k, v)
+        self.end_headers()
+        if method != "HEAD":
+            self.wfile.write(body)
+        return True
+
     def end_headers(self):
-        self.send_header("Cache-Control", "no-cache")
+        if not self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
+    def do_POST(self):
+        self.api("POST") or self.send_error(405)
+
+    def do_PUT(self):
+        self.api("PUT") or self.send_error(405)
+
+    def do_PATCH(self):
+        self.api("PATCH") or self.send_error(405)
+
+    def do_DELETE(self):
+        self.api("DELETE") or self.send_error(405)
+
     def do_GET(self):
+        if self.api("GET"):
+            return
         path = urllib.parse.urlparse(self.path)
         if path.path.startswith("/proxy/gutenberg/"):
             book = path.path.rsplit("/", 1)[-1]
@@ -122,7 +173,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def log_message(self, fmt, *args):
-        if "/proxy/" in str(args[0] if args else "") or (args and isinstance(args[0], int) and args[0] >= 400):
+        if any(p in str(args[0] if args else "") for p in ("/proxy/", "/api/")) or (args and isinstance(args[0], int) and args[0] >= 400):
             super().log_message(fmt, *args)
 
 
@@ -132,10 +183,11 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 if __name__ == "__main__":
-    import os
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
-    with Server(("127.0.0.1", PORT), Handler) as httpd:
-        print(f"Aura is open at http://localhost:{PORT}  (Ctrl+C to stop)")
+    ACCOUNTS = Accounts()
+    with Server((HOST, PORT), Handler) as httpd:
+        where = f"http://localhost:{PORT}" if HOST in ("127.0.0.1", "localhost") else f"http://{HOST}:{PORT} (put it behind HTTPS for others)"
+        print(f"Aura is open at {where}  (Ctrl+C to stop). Accounts are kept in {ACCOUNTS.path}")
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:

@@ -1,5 +1,7 @@
 // Home, Library, Discover and Shelves: the four tabs of the library.
 import { store, bus } from "../data/store.js";
+import { account } from "../data/account.js";
+import { initials } from "./account.js";
 import { CLASSICS, GENRES, MORE_GENRES, greeting, quoteOfTheDay } from "../data/classics.js";
 import { h, clear, icon, iconBtn, toast, dialog, confirmDialog, promptDialog, menu, layer, pickFiles, download, fmt } from "./dom.js";
 import { coverArt } from "./covers.js";
@@ -160,6 +162,14 @@ function classicCard(c) {
   return card;
 }
 
+// The round button at the top right: your account, or a way to log in.
+function accountButton(name) {
+  const signed = account.signedIn();
+  if (!signed) return h("a.btn.ghost.small.home-login", { href: "#/account/login", html: `${icon("person", 16)}<span>Log in</span>`, title: "Log in or create an account to sync your library" });
+  const st = account.status.kind;
+  return h("a.avatar.acct-home", { href: "#/account", "aria-label": "Your account", title: `${account.user.name} · ${account.user.email}`, dataset: { sync: st }, text: initials(account.user.name || name) });
+}
+
 // ---- Home -----------------------------------------------------------------------------------------
 export async function renderHome(page) {
   const [title, sub] = greeting();
@@ -167,9 +177,9 @@ export async function renderHome(page) {
   const lib = store.visibleLibrary();
   const reading = lib.filter((e) => e.lastOpened && !e.finished && !e.drawer).sort((a, b) => b.lastOpened - a.lastOpened);
   const search = h("input", { type: "search", placeholder: "Search your library", "aria-label": "Search your library", onkeydown: (ev) => { if (ev.key === "Enter" && ev.target.value.trim()) location.hash = `#/library/${encodeURIComponent(ev.target.value.trim())}`; } });
-  const name = store.settings.name?.trim();
+  const name = store.settings.name?.trim() || account.user?.name?.split(" ")[0];
   page.append(h("div.home-top", h("label.search-pill", { html: icon("search", 20) }, search, h("button.kbd-btn", { type: "button", title: "Command palette: books, chapters, highlights and commands", onclick: (ev) => { ev.preventDefault(); import("./palette.js").then((m) => m.openPalette(search.value)); }, text: navigator.platform?.startsWith("Mac") ? "⌘K" : "Ctrl K" })), h("div.grow", { style: { flex: 1 } }),
-    h("button.avatar", { "aria-label": "Settings", title: "Settings", onclick: () => (location.hash = "#/settings"), text: (name || "A")[0].toUpperCase() })));
+    accountButton(name)));
 
   const hero = h("section.hero");
   hero.append(h("div", h("h1.display", name ? `${title.replace(/\.$/, "")}, ${name}.` : title), h("p.greeting-sub", sub), h("p.quote", `“${q}”`, h("cite", `— ${who}`))));
@@ -187,7 +197,7 @@ export async function renderHome(page) {
   } else {
     hero.append(h("div.continue.glass", { style: { gridTemplateColumns: "1fr", cursor: "default" } },
       h("div.meta", h("div.tiny", "Welcome"), h("p.h2", lib.length ? "Pick up a book" : "Your library is empty — for now"),
-        h("p.muted.small", { style: { lineHeight: "1.55" } }, "Drop an EPUB, PDF, Word, Markdown, HTML or text file anywhere on this page, or start with a free classic below. Everything stays in this browser."),
+        h("p.muted.small", { style: { lineHeight: "1.55" } }, `Drop an EPUB, PDF, Word, Markdown, HTML or text file anywhere on this page, or start with a free classic below. ${account.signedIn() ? "Books you add sync to your account, encrypted." : "Everything stays in this browser."}`),
         h("div.chips", { style: { marginTop: "12px" } }, h("button.btn.primary.small", { html: `${icon("add", 16)} Add books`, onclick: () => addBooks() }), h("button.btn.ghost.small", { text: "Browse classics", onclick: () => (location.hash = "#/discover") })))));
   }
   page.append(hero);

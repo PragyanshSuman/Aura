@@ -1,0 +1,327 @@
+// Your Aura account: sign up, log in, recover a forgotten password, and manage the account —
+// devices, storage, password, recovery code, signing out and deleting.
+import { db } from "../data/db.js";
+import { store, bus } from "../data/store.js";
+import { account } from "../data/account.js";
+import { strength, WrongPassword } from "../core/account.js";
+import { h, clear, icon, toast, dialog, confirmDialog, promptDialog, download, fmt } from "./dom.js";
+
+export const initials = (name) => (String(name || "").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("") || "A").toUpperCase();
+const mb = (n) => n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+
+/** "Synced 2 minutes ago", "Syncing…", or why it isn't. */
+export function syncLine() {
+  const s = account.status;
+  if (s.kind === "syncing") return s.phase ? `${s.phase}…` : "Syncing…";
+  if (s.kind === "failed") return `Not synced: ${s.message}`;
+  const at = s.kind === "ok" ? s.at : account.state?.last;
+  return at ? `Synced ${fmt.ago(at)}` : "Not synced yet";
+}
+
+export async function markWelcomed() { await db.put("kv", "welcomed", true); }
+
+// ---- the screen -----------------------------------------------------------------------------------
+export async function renderAccount(page, mode = "login", { welcome = false } = {}) {
+  page.classList.add("acct-page");
+  const draw = async () => {
+    clear(page);
+    if (!(await account.available())) return page.append(serverNeeded());
+    if (account.signedIn()) return page.append(await profile(draw));
+    page.append(authView(mode, welcome, (m) => { mode = m; draw(); }));
+  };
+  await draw();
+  const offs = [bus.on("account", () => { if (!page.isConnected) return; if (account.signedIn() !== !!page.querySelector(".acct-profile")) draw(); })];
+  return () => offs.forEach((off) => off());
+}
+
+function serverNeeded() {
+  return h("section.acct-card.glass.acct-narrow",
+    h("div.acct-mark", { html: icon("cloud", 30) }),
+    h("h1.h1", "Accounts need the Aura server"),
+    h("p.muted", "This copy of Aura is running on a plain web server, so there's nowhere to keep accounts. Start Aura with its own server and accounts appear here:"),
+    h("pre.acct-code", "python serve.py"),
+    h("p.small.faint", "Everything else works without an account: your books, highlights and progress stay in this browser, and you can still sync with an encrypted file in Settings."),
+    h("div.acct-actions", h("a.btn.ghost", { href: "#/home", text: "Back to my library" })));
+}
+
+// ---- log in / sign up / recover -----------------------------------------------------------------
+const PERKS = [
+  ["sync", "Your library on every device", "Books, highlights, notes and your exact place follow you to any browser you log in on."],
+  ["lock", "Encrypted before it leaves", "Your password locks everything on your device first. The server only ever stores scrambled data."],
+  ["cloud", "Book files included", "Add a book on your laptop and it's waiting on your other devices."],
+  ["history", "Pick up where you stopped", "Open a book anywhere and Aura offers the page you were on, wherever you read it last."],
+];
+
+function authView(mode, welcome, go) {
+  const wrap = h("div.acct-split");
+  const pitch = h("section.acct-pitch",
+    h("h1.display.acct-headline", welcome ? "Welcome to Aura." : mode === "signup" ? "Take your library everywhere." : mode === "recover" ? "Let's get you back in." : "Welcome back."),
+    h("p.greeting-sub", welcome ? "A reading app that understands the book you're in and never spoils it. Make a free account to keep your library on every device, or just start reading." : "One account keeps your books, notes and reading places in step across every device."),
+    h("ul.acct-perks", PERKS.map(([ic, t, d]) => h("li", h("span.acct-perk-ic", { html: icon(ic, 20) }), h("div", h("b", t), h("span", d))))));
+  const card = h("section.acct-card.glass");
+  const tabs = mode === "recover" ? null : h("div.seg.acct-tabs", { role: "tablist" },
+    h("button", { type: "button", role: "tab", "aria-pressed": String(mode === "signup"), text: "Create account", onclick: () => go("signup") }),
+    h("button", { type: "button", role: "tab", "aria-pressed": String(mode === "login"), text: "Log in", onclick: () => go("login") }));
+  card.append(tabs || h("button.btn.text.acct-back", { type: "button", html: `${icon("back", 18)} Back to log in`, onclick: () => go("login") }));
+  card.append(mode === "signup" ? signupForm() : mode === "recover" ? recoverForm(go) : loginForm(go));
+  card.append(h("p.acct-guest", h("a", { href: "#/home", onclick: () => markWelcomed(), text: welcome ? "Start reading without an account" : "Continue without an account" }),
+    h("span.faint", " · your books stay in this browser")));
+  wrap.append(pitch, card);
+  return wrap;
+}
+
+function field(label, attrs) {
+  const input = h("input.field", attrs);
+  const box = h("label.acct-field", h("span.field-label", label), input);
+  return { box, input };
+}
+function passwordField(label, autocomplete, emailInput) {
+  const f = field(label, { type: "password", autocomplete, required: true, minLength: autocomplete === "new-password" ? 10 : 1, placeholder: autocomplete === "new-password" ? "At least 10 characters" : "" });
+  const eye = h("button.acct-eye", { type: "button", title: "Show password", "aria-label": "Show password", html: icon("eye", 18), onclick: () => { const show = f.input.type === "password"; f.input.type = show ? "text" : "password"; eye.title = show ? "Hide password" : "Show password"; eye.classList.toggle("on", show); } });
+  f.box.append(eye); f.box.classList.add("has-eye");
+  if (autocomplete === "new-password") {
+    const bar = h("div.acct-meter", h("i"), h("i"), h("i"), h("i")), word = h("span.acct-meter-word");
+    f.meter = h("div.acct-meter-row", bar, word);
+    f.input.addEventListener("input", () => { const s = strength(f.input.value, emailInput?.value); bar.dataset.score = f.input.value ? s.score : ""; word.textContent = s.label; });
+  }
+  return f;
+}
+function submitButton(text) { return h("button.btn.primary.acct-submit", { type: "submit", text }); }
+async function busy(btn, text, fn, err) {
+  const was = btn.textContent; btn.disabled = true; btn.textContent = text; err.textContent = "";
+  try { return await fn(); }
+  catch (e) { err.textContent = e instanceof WrongPassword ? "That email and password don't match an account." : e.message || "Something went wrong."; return null; }
+  finally { btn.disabled = false; btn.textContent = was; }
+}
+
+function signupForm() {
+  const name = field("Your name", { type: "text", autocomplete: "name", maxLength: 60, placeholder: "What should Aura call you?", value: store.settings.name || "" });
+  const email = field("Email", { type: "email", autocomplete: "email", required: true, placeholder: "you@example.com" });
+  const pw = passwordField("Password", "new-password", email.input);
+  const err = h("p.field-error"), btn = submitButton("Create account");
+  const form = h("form.acct-form", { novalidate: true }, name.box, email.box, pw.box, pw.meter,
+    h("p.acct-note", { html: `${icon("lock", 16)}<span>Your password encrypts your library on this device. No one else can read it — not even the server — so there's no reset email. You'll get a recovery code instead.</span>` }),
+    err, btn);
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (!/^\S+@\S+\.\S+$/.test(email.input.value.trim())) { err.textContent = "Enter your email address."; return email.input.focus(); }
+    if (pw.input.value.length < 10) { err.textContent = "Use at least 10 characters for your password."; return pw.input.focus(); }
+    if (strength(pw.input.value, email.input.value).score < 2) { err.textContent = "That password is easy to guess. Add a few more words or characters."; return pw.input.focus(); }
+    const code = await busy(btn, "Creating your account…", () => account.signUp({ name: name.input.value, email: email.input.value, password: pw.input.value }), err);
+    if (!code) return;
+    if (!store.settings.name?.trim() && account.user?.name) store.updateSettings({ name: account.user.name });
+    await markWelcomed();
+    await recoveryDialog(code, true);
+    account.syncNow({ quiet: true });
+    toast(`Welcome to Aura, ${account.user.name}. Your library is syncing.`);
+    location.hash = store.library.length ? "#/account" : "#/home";
+  });
+  return form;
+}
+
+function loginForm(go) {
+  const email = field("Email", { type: "email", autocomplete: "username", required: true, placeholder: "you@example.com" });
+  const pw = passwordField("Password", "current-password");
+  const err = h("p.field-error"), btn = submitButton("Log in");
+  const form = h("form.acct-form", { novalidate: true }, email.box, pw.box,
+    h("div.acct-row", h("span.grow"), h("button.btn.text.small", { type: "button", text: "Forgot your password?", onclick: () => go("recover") })),
+    err, btn);
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (!email.input.value.trim() || !pw.input.value) { err.textContent = "Enter your email and password."; return; }
+    const r = await busy(btn, "Unlocking your library…", () => account.logIn({ email: email.input.value, password: pw.input.value }), err);
+    if (r) finishLogin(r);
+  });
+  return form;
+}
+
+function recoverForm(go) {
+  const email = field("Email", { type: "email", autocomplete: "username", required: true, placeholder: "you@example.com" });
+  const code = field("Recovery code", { type: "text", autocomplete: "off", spellcheck: false, placeholder: "XXXX-XXXX-XXXX-…", class: "acct-mono" });
+  const pw = passwordField("New password", "new-password", email.input);
+  const err = h("p.field-error"), btn = submitButton("Set new password");
+  const form = h("form.acct-form", { novalidate: true },
+    h("h2.acct-form-title", "Forgot your password?"),
+    h("p.muted.small", "Because your library is encrypted with your password, only the recovery code you saved when you signed up can unlock it. Enter it to choose a new password."),
+    email.box, code.box, pw.box, pw.meter, err, btn,
+    h("p.small.faint", "Lost the code too? Your books are still in each browser you used; log out there, make a new account and they'll sync to it."));
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (pw.input.value.length < 10) { err.textContent = "Use at least 10 characters for your new password."; return; }
+    const r = await busy(btn, "Unlocking your library…", () => account.recover({ email: email.input.value, code: code.input.value, password: pw.input.value }), err);
+    if (!r) return;
+    toast("Your password is changed and you're logged in. Other devices were signed out.");
+    finishLogin(r);
+  });
+  return form;
+}
+
+async function finishLogin(r) {
+  await markWelcomed();
+  if (r.otherAccountData) {
+    const n = store.library.length;
+    const choice = await dialog({ lux: true, title: "This browser has someone else's books", body: `There ${n === 1 ? "is 1 book" : `are ${n} books`} here from a different Aura account. Add ${n === 1 ? "it" : "them"} to ${r.user.name}'s account, or clear this browser first?`,
+      actions: [{ label: "Clear this browser", value: "clear", danger: true }, { label: "Add to my account", value: "keep", primary: true }] });
+    if (choice === "clear") { const keep = account.state; await store.deleteAll(); await db.put("kv", "account", keep); await db.put("kv", "accountOwner", r.user.id); }
+  }
+  toast(`Welcome back, ${r.user.name}. Bringing your library in…`);
+  account.syncNow({ quiet: true });
+  location.hash = "#/home";
+}
+
+// ---- the recovery code --------------------------------------------------------------------------
+export function recoveryDialog(code, first = false) {
+  const text = `Aura recovery code\n\n${code}\n\nAccount: ${account.user?.email || ""}\nKeep this somewhere safe. It's the only way back into your library if you forget your password.\n`;
+  const ok = h("input", { type: "checkbox" });
+  const groups = code.split("-");
+  const content = h("div",
+    h("p.dlg-body", first ? "Your library is locked with your password, so nobody can reset it for you. If you ever forget it, this code is the only way back in. Save it in a password manager or print it." : "This is your recovery code. Anyone with it and your email can get into your account, so keep it private."),
+    h("div.acct-code-grid", groups.map((g) => h("span", g))),
+    h("div.acct-actions.left",
+      h("button.btn.ghost.small", { html: `${icon("copy", 16)} Copy`, onclick: async () => { try { await navigator.clipboard.writeText(code); toast("Copied the recovery code."); } catch { toast("Couldn't copy. Select the code and copy it."); } } }),
+      h("button.btn.ghost.small", { html: `${icon("download", 16)} Download`, onclick: () => download(new Blob([text], { type: "text/plain" }), "Aura recovery code.txt") }),
+      h("button.btn.ghost.small", { html: `${icon("file", 16)} Print`, onclick: () => { const w = open("", "_blank", "width=520,height=420"); if (!w) return; w.document.write(`<pre style="font:16px/1.6 ui-monospace,monospace;white-space:pre-wrap;padding:24px">${text.replace(/</g, "&lt;")}</pre>`); w.document.close(); w.print(); } })),
+    first ? h("label.acct-check", ok, h("span", "I've saved my recovery code somewhere safe")) : null);
+  return dialog({ lux: true, title: first ? "Save your recovery code" : "Your recovery code", body: content, cls: "acct-recovery",
+    actions: [{ label: first ? "Continue" : "Done", primary: true, onClick: () => { if (first && !ok.checked) { toast("Tick the box once you've saved the code."); return false; } } }] });
+}
+
+function askPassword(title, body, ok = "Continue") {
+  return promptDialog(title, { type: "password", label: body, ok, lux: true, validate: (v) => (v ? "" : "Enter your password.") });
+}
+
+// ---- signed in ------------------------------------------------------------------------------------
+async function profile(redraw) {
+  const u = account.user;
+  const box = h("div.acct-profile");
+  try { await account.me(); } catch (e) { if (e.status === 401) return h("div"); }
+  const usage = account.state?.usage || { bytes: 0, quota: 1, files: 0 };
+
+  const head = h("section.acct-hero.glass",
+    h("div.acct-avatar.big", initials(u.name)),
+    h("div.grow",
+      h("div.acct-name-row", h("h1.h1", u.name), h("button.icon-btn", { title: "Change your name", "aria-label": "Change your name", html: icon("edit", 18), onclick: async () => {
+        const v = await promptDialog("Your name", { value: u.name, ok: "Save", lux: true, validate: (x) => (x.trim() ? "" : "Enter a name.") });
+        if (v) { await account.rename(v.trim()); redraw(); }
+      } })),
+      h("p.muted", u.email),
+      h("p.small.faint", `Member since ${new Date(u.created * 1000).toLocaleDateString(undefined, { month: "long", year: "numeric" })} · end-to-end encrypted`)),
+    h("button.btn.ghost.small", { html: `${icon("logout", 16)} Log out`, onclick: () => logOutDialog() }));
+
+  // sync
+  const status = h("p.acct-sync-line"), bar = h("div.acct-progress", h("i")), detail = h("p.small.faint");
+  const paint = () => {
+    const s = account.status;
+    status.className = `acct-sync-line ${s.kind}`;
+    status.innerHTML = `<span class="dot"></span>${syncLine().replace(/</g, "&lt;")}`;
+    bar.hidden = s.kind !== "syncing" || !s.total;
+    if (!bar.hidden) bar.firstChild.style.width = `${Math.round(((s.done || 0) / s.total) * 100)}%`;
+    const bits = [];
+    if (s.kind === "ok") { if (s.up) bits.push(`${s.up} book${s.up === 1 ? "" : "s"} uploaded`); if (s.down) bits.push(`${s.down} brought here`); if (s.remoteOnly) bits.push(`${s.remoteOnly} still only on other devices`); }
+    detail.textContent = bits.join(" · ");
+  };
+  paint();
+  const used = Math.min(1, usage.bytes / usage.quota);
+  const syncCard = h("section.group.glass",
+    h("h2", { html: `${icon("sync")} Sync` }),
+    status, bar, detail,
+    h("div.acct-usage", h("div.acct-usage-bar", h("i", { style: { width: `${Math.max(used * 100, usage.bytes ? 1.5 : 0)}%` } })),
+      h("p.small.muted", `${mb(usage.bytes)} of ${mb(usage.quota)} used · ${usage.files} book${usage.files === 1 ? "" : "s"} stored, encrypted`)),
+    h("div.acct-actions.left",
+      h("button.btn.primary.small", { html: `${icon("sync", 16)} Sync now`, onclick: async () => { try { await account.syncNow(); toast("Your library is up to date."); } catch (e) { toast(e.message); } redraw(); } }),
+      h("span.small.faint", "Aura syncs when you open it, after changes, and when you leave a book.")));
+
+  // devices
+  const list = h("ul.acct-devices");
+  const drawDevices = (sessions) => {
+    clear(list);
+    for (const s of sessions) list.append(h("li",
+      h("span.acct-dev-ic", { html: icon(/Android|iPhone|iOS/.test(s.device) ? "phone" : "devices", 20) }),
+      h("div.grow", h("b", s.device), h("span.small.faint", s.current ? "This browser · active now" : `Last active ${fmt.ago(s.seen * 1000)} · signed in ${new Date(s.created * 1000).toLocaleDateString()}`)),
+      s.current ? h("span.acct-badge", "This device") : h("button.btn.text.small", { text: "Sign out", onclick: async () => drawDevices(await account.revoke(s.id)) })));
+    others.hidden = sessions.length < 2;
+  };
+  const others = h("button.btn.ghost.small", { text: "Sign out everywhere else", onclick: async () => { if (await confirmDialog("Sign out other devices?", "Every other browser logged into this account will be signed out. Their books stay on them.", "Sign out", true, true)) drawDevices(await account.revoke()); } });
+  const devCard = h("section.group.glass", h("h2", { html: `${icon("devices")} Devices` }), list, h("div.acct-actions.left", others));
+  account.sessions().then(drawDevices).catch(() => list.append(h("li.small.faint", "Couldn't load your devices.")));
+
+  // security
+  const secCard = h("section.group.glass", h("h2", { html: `${icon("shield")} Security` }),
+    h("p.small.muted", "Your password never leaves this device. It's turned into two keys here: one proves it's you, the other unlocks the key that encrypts your library. The server stores only scrambled data and a hash."),
+    h("div.acct-actions.left",
+      h("button.btn.ghost.small", { html: `${icon("key", 16)} Change password`, onclick: () => changePasswordDialog() }),
+      h("button.btn.ghost.small", { html: `${icon("lock", 16)} Show recovery code`, onclick: async () => {
+        const p = await askPassword("Show your recovery code", "Enter your password to see your recovery code.");
+        if (!p) return;
+        try { await recoveryDialog(await account.showRecovery(p)); } catch (e) { toast(e instanceof WrongPassword ? "That password isn't right." : e.message); }
+      } })));
+
+  const danger = h("section.group.glass.acct-danger", h("h2", { html: `${icon("trash")} Delete account` }),
+    h("p.small.muted", "Removes your account and everything stored with it from the server: your encrypted library and book files. Books in this browser stay unless you choose to remove them too."),
+    h("div.acct-actions.left", h("button.btn.danger.small", { text: "Delete my account…", onclick: () => deleteDialog() })));
+
+  const offs = [bus.on("account-status", () => { if (!box.isConnected) return offs.forEach((o) => o()); paint(); if (account.status.kind === "ok") redraw(); })];
+  box.append(head, h("div.acct-grid", syncCard, devCard, secCard, danger));
+  return box;
+}
+
+async function logOutDialog() {
+  const n = store.library.length;
+  const choice = await dialog({ lux: true, title: "Log out of Aura?", body: `Your library stays safe in your account. You can keep ${n === 1 ? "the book" : `the ${n} books`} in this browser to read without an account, or remove ${n === 1 ? "it" : "them"} — useful on a shared computer.`,
+    actions: [{ label: "Cancel", value: false }, { label: "Log out and remove from this browser", value: "wipe", danger: true }, { label: "Log out", value: "keep", primary: true }] });
+  if (!choice) return;
+  if (account.running) await account.running.catch(() => {});
+  await account.logOut({ wipe: choice === "wipe" });
+  toast(choice === "wipe" ? "Logged out. This browser is clear." : "Logged out. Your books are still here.");
+  location.hash = "#/account/login";
+}
+
+function changePasswordDialog() {
+  return new Promise((resolve) => {
+    const cur = h("input.field", { type: "password", autocomplete: "current-password", placeholder: "Current password", "aria-label": "Current password" });
+    const next = h("input.field", { type: "password", autocomplete: "new-password", placeholder: "New password (at least 10 characters)", "aria-label": "New password", style: { marginTop: "8px" } });
+    const meter = h("div.acct-meter", h("i"), h("i"), h("i"), h("i")), word = h("span.acct-meter-word");
+    next.addEventListener("input", () => { const s = strength(next.value, account.user.email); meter.dataset.score = next.value ? s.score : ""; word.textContent = s.label; });
+    const err = h("p.field-error");
+    dialog({ lux: true, title: "Change your password", body: h("div", h("p.dlg-body", "Your library is locked again with the new password. Other devices are signed out and will need it."), cur, next, h("div.acct-meter-row", meter, word), err),
+      actions: [{ label: "Cancel" }, { label: "Change password", primary: true, onClick: async () => {
+        if (next.value.length < 10 || strength(next.value, account.user.email).score < 2) { err.textContent = "Choose a longer, harder-to-guess password."; return false; }
+        err.textContent = "Changing…";
+        try { await account.changePassword(cur.value, next.value); toast("Password changed. Other devices were signed out."); }
+        catch (e) { err.textContent = e instanceof WrongPassword || e.status === 403 ? "Your current password isn't right." : e.message; return false; }
+      } }] }).then(resolve);
+  });
+}
+
+function deleteDialog() {
+  const pw = h("input.field", { type: "password", autocomplete: "current-password", placeholder: "Your password", "aria-label": "Your password" });
+  const wipe = h("input", { type: "checkbox" });
+  const err = h("p.field-error");
+  return dialog({ lux: true, title: "Delete your account?", body: h("div", h("p.dlg-body", `This permanently deletes ${account.user.email} and your encrypted library from the server. It can't be undone.`), pw,
+    h("label.acct-check", wipe, h("span", "Also remove my books from this browser")), err),
+    actions: [{ label: "Cancel" }, { label: "Delete account", danger: true, onClick: async () => {
+      if (!pw.value) { err.textContent = "Enter your password."; return false; }
+      try { await account.deleteAccount(pw.value, { wipe: wipe.checked }); toast("Your account is deleted."); location.hash = "#/home"; }
+      catch (e) { err.textContent = e instanceof WrongPassword ? "That password isn't right." : e.message; return false; }
+    } }] });
+}
+
+// ---- the chip in the side rail -------------------------------------------------------------------
+export function accountChip() {
+  const el = h("a.acct-chip", { href: "#/account" });
+  const paint = () => {
+    clear(el);
+    if (account.signedIn()) {
+      const s = account.status.kind;
+      el.title = `${account.user.email} · ${syncLine()}`;
+      el.append(h("span.acct-avatar", initials(account.user.name)), h("span.acct-chip-text", h("b", account.user.name), h("span", { class: `acct-chip-sync ${s}` }, syncLine())));
+    } else {
+      el.title = "Log in or create an account to sync your library";
+      el.append(h("span.acct-avatar.out", { html: icon("person", 18) }), h("span.acct-chip-text", h("b", "Log in or sign up"), h("span", "Sync your library everywhere")));
+    }
+  };
+  paint();
+  bus.on("account", paint); bus.on("account-status", paint);
+  setInterval(paint, 60000);
+  return el;
+}

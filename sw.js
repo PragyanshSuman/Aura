@@ -1,7 +1,8 @@
 // Offline: the app itself is cached when first opened, so Aura opens and reads without a connection.
 // Your books live in IndexedDB, not here. Dictionary shards, PDF fonts and covers are cached as they're used.
-const VERSION = "aura-1.1.1";
+const VERSION = "aura-1.2.0";
 const SHELL = [
+  "js/core/account.js", "js/data/account.js", "js/ui/account.js",
   "./",
   "assets/fonts/cormorant_italic.ttf",
   "assets/fonts/cormorant_medium.ttf",
@@ -79,7 +80,7 @@ self.addEventListener("activate", (e) => {
 const IMMUTABLE = /\/(assets\/(dict|fonts)|vendor)\//;
 self.addEventListener("fetch", (e) => {
   const req = e.request, url = new URL(req.url);
-  if (req.method !== "GET" || url.origin !== location.origin || url.pathname.includes("/proxy/")) return;
+  if (req.method !== "GET" || url.origin !== location.origin || url.pathname.includes("/proxy/") || url.pathname.includes("/api/")) return;
   e.respondWith(caches.open(VERSION).then(async (cache) => {
     const keep = (res) => { if (res.ok && res.type === "basic") cache.put(req, res.clone()); return res; };
     if (IMMUTABLE.test(url.pathname)) {

@@ -3,6 +3,9 @@ import { store, bus } from "./data/store.js";
 import { h, clear, icon, toast, closeTop } from "./ui/dom.js";
 import { coversReady } from "./ui/covers.js";
 import { renderHome, renderLibrary, renderDiscover, renderShelves, importWithProgress, addBooks } from "./ui/home.js";
+import { account, startAccountSync } from "./data/account.js";
+import { accountChip } from "./ui/account.js";
+import { db } from "./data/db.js";
 
 const NAV = [
   { route: "home", label: "Home", icon: "home" },
@@ -35,7 +38,8 @@ function buildShell() {
     h("div.spacer"),
     installBtn = h("button.btn.ghost.install-btn", { hidden: !installPrompt, onclick: install, html: `${icon("download", 18)}<span>Install Aura</span>`, title: "Install as an app: its own window, in your taskbar or dock, works offline" }),
     h("button.btn.primary.add-books", { onclick: () => addBooks(), html: `${icon("add", 20)}<span>Add books</span>` }),
-    h("div.rail-foot", "Your books stay in this browser. No accounts, no trackers."));
+    accountChip(),
+    h("div.rail-foot", "Encrypted on your device. No ads, no trackers."));
   const bar = h("nav.bottombar", { "aria-label": "Main" },
     NAV.filter((n) => !["groups", "insights", "shelves"].includes(n.route)).map((n) => h("a.nav-item", { href: `#/${n.route}`, dataset: { route: n.route }, html: `${icon(n.icon, 22)}<span>${n.short || n.label}</span>` })));
   main = h("main.main", { id: "main", tabindex: "-1" });
@@ -77,6 +81,8 @@ async function route() {
       case "notebook": { const m = await import("./ui/notebook.js"); cleanup = await m.renderNotebook(page, rest[0] === "words" ? "words" : "highlights"); break; }
       case "review": { const m = await import("./ui/notebook.js"); cleanup = await m.renderNotebook(page, "review"); break; }
       case "insights": { const m = await import("./ui/insights.js"); cleanup = m.renderInsights(page); break; }
+      case "account": { const m = await import("./ui/account.js"); cleanup = await m.renderAccount(page, ["signup", "recover"].includes(rest[0]) ? rest[0] : "login"); break; }
+      case "welcome": { const m = await import("./ui/account.js"); cleanup = await m.renderAccount(page, "signup", { welcome: true }); break; }
       case "room": { const m = await import("./room/roomView.js"); page.classList.add("room-page"); cleanup = await m.renderRoom(page); break; }
       default: cleanup = await renderHome(page);
     }
@@ -84,7 +90,7 @@ async function route() {
     console.error(e);
     page.append(h("div.empty", h("p.h2", "Something went wrong."), h("p", e.message || String(e))));
   }
-  document.title = name === "home" ? "Aura" : `${NAV.find((n) => n.route === name)?.label || (name === "review" ? "Review" : "Aura")} · Aura`;
+  document.title = name === "home" ? "Aura" : `${NAV.find((n) => n.route === name)?.label || { review: "Review", account: account.signedIn() ? "Your account" : "Log in", welcome: "Welcome" }[name] || "Aura"} · Aura`;
   if (name === "review") document.querySelector('.nav-item[data-route="notebook"]')?.setAttribute("aria-current", "page");
 }
 
@@ -119,7 +125,13 @@ async function boot() {
   const [{ installShortcuts }, { installPaste }] = await Promise.all([import("./ui/palette.js"), import("./ui/articles.js")]);
   installShortcuts(); installPaste();
   addEventListener("hashchange", route);
+  // First visit: offer an account (when this copy of Aura has the account server).
+  await account.load();
+  if (!location.hash && !account.signedIn() && !store.library.length && !(await db.get("kv", "welcomed")) && (await account.available())) location.replace("#/welcome");
   await route();
+  startAccountSync().catch(() => {});
+  // Books that arrive from your other devices show up on the screen you're looking at.
+  bus.on("account-status", (st) => { if (st.kind === "ok" && st.down && ["home", "library", "shelves", "room"].includes(current) && !document.querySelector(".scrim")) route(); });
   // Opened with files (installed app, "Open with Aura").
   if ("launchQueue" in window) launchQueue.setConsumer(async (params) => {
     const files = await Promise.all((params.files || []).map((fh) => fh.getFile()));
@@ -143,7 +155,7 @@ async function boot() {
   const badge = () => import("./ui/notebook.js").then(async (m) => { const n = await m.dueCount(); if ("setAppBadge" in navigator) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); }).catch(() => {});
   setTimeout(badge, 5000); bus.on("room", () => { clearTimeout(badge.t); badge.t = setTimeout(badge, 2000); });
   let last = "";
-  addEventListener("hashchange", () => { const now = location.hash; if (last.startsWith("#/read/") && !now.startsWith("#/read/")) import("./data/sync.js").then((m) => m.autoSync()).catch(() => {}); last = now; });
+  addEventListener("hashchange", () => { const now = location.hash; if (last.startsWith("#/read/") && !now.startsWith("#/read/")) { import("./data/sync.js").then((m) => m.autoSync()).catch(() => {}); account.syncNow({ quiet: true }); } last = now; });
   last = location.hash;
 }
 

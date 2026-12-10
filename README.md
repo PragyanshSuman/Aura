@@ -2,7 +2,7 @@
 
 Aura is a reading app that understands the book you're in and never spoils it. This is the web version: the same library, reader, companion, reading room and study groups as the Android app, running entirely in your browser.
 
-Everything stays on your device. Books, highlights, notes and reading positions are kept in the browser's own storage. There are no accounts, no servers of ours, no ads and no trackers.
+Your books, highlights, notes and reading positions are kept in the browser's own storage. An Aura account is optional: log in and an end-to-end encrypted copy follows you to every browser you use. There are no ads and no trackers.
 
 ## Run it
 
@@ -12,7 +12,8 @@ Aura is plain HTML, CSS and JavaScript, with no build step and no dependencies t
 python serve.py
 ```
 
-Then open <http://localhost:8090>. Any static web server also works, for example `python -m http.server`. `serve.py` adds two helpers:
+Then open <http://localhost:8090>. Any static web server also works, for example `python -m http.server`, but `serve.py` adds three things:
+- Accounts: sign up, log in, and an encrypted copy of your library on the server (see [Accounts](#accounts)). Without `serve.py` the app works without accounts.
 - It fetches free classics from Project Gutenberg on the browser's behalf, because Gutenberg doesn't allow downloads made directly from other websites.
 - It fetches web pages for "Save an article", for the same reason. It only fetches public web pages, never this computer or your local network.
 
@@ -21,6 +22,37 @@ Without `serve.py`, Gutenberg search still works, and you can download an EPUB f
 Open the page in Chrome or Edge to get everything. Firefox and Safari run the reader and library fully, but can't open folders, which sync and study groups need.
 
 Aura installs as an app from the browser's address bar. Once installed it works offline, opens EPUB, PDF and other book files from your system, and accepts things shared to it.
+
+## Accounts
+
+The first time you open Aura, it offers to create a free account, or you can start reading without one. You can log in later from the sidebar, from Home, from Settings or from the command palette.
+
+- **What syncs:** everything you'd expect to find on another device.
+  - Your books, including the files themselves.
+  - Highlights, notes, bookmarks and saved words.
+  - Where you are in each book, shelves and finished books.
+  - Books you delete are removed everywhere.
+
+  Aura syncs when it opens, shortly after you change something, when you leave a book or switch tabs, and every ten minutes.
+- **Devices:** see every browser logged into your account, sign one out, or sign out all the others.
+- **Security:** the server never sees your password, and it can't read your library.
+  - The browser stretches your password with PBKDF2 (600,000 rounds, salted with your email) and splits the result into two keys:
+    - The first key proves it's you. The server stores only a scrypt hash of it.
+    - The second key locks a random 256-bit data key, which encrypts your library and book files with AES-GCM before anything is uploaded.
+  - Repeated wrong passwords are slowed down.
+- **Recovery code:** because nobody else can unlock your library, there is no password-reset email. You're shown a recovery code when you sign up. It can set a new password if you forget yours. You can see it again from your account page by entering your password.
+- **Account page:**
+  - Change your name or password.
+  - See how much of your storage you've used.
+  - Delete your account.
+  - Log out, and choose whether to keep your books in this browser or remove them (useful on a shared computer).
+
+Accounts are kept in `aura-data/aura.db`, a single SQLite file. It's ignored by git. To let other people use your server:
+- Run `python serve.py 8090 --host 0.0.0.0` behind HTTPS. Browsers only allow Aura's encryption on `https://` addresses or on `localhost`.
+- Set `AURA_DATA` to choose where accounts are kept.
+- Set `AURA_QUOTA_MB` to change each account's storage (2048 MB by default).
+
+The older encrypted sync file still works without an account (Settings, Sync across devices). It also works with the Android app.
 
 ## Made for laptops
 
@@ -100,16 +132,17 @@ Aura installs as an app from the browser's address bar. Once installed it works 
 
 ```
 index.html            the app shell
-serve.py              local server, with the Gutenberg helper
+serve.py              local server: Gutenberg and article helpers, and the accounts API
+accounts.py           accounts, sessions and the encrypted library (SQLite)
 sw.js                 offline cache
 css/                  app, reader and room styles
 js/main.js            routing and start-up
-js/core/              the book model, indexing, companion, dictionary, librarian, memory, sync and group crypto
+js/core/              the book model, indexing, companion, dictionary, librarian, memory, sync, account and group crypto
 js/ingest/            readers for EPUB, PDF, DOCX, HTML, Markdown and text
-js/data/              IndexedDB storage, library store, full-text search, sync, classics
+js/data/              IndexedDB storage, library store, full-text search, sync, account sync, classics
 js/reader/            pagination, page curl, rendering, panels, speech, sound, and the desk (notes dock, focus sessions, pop-out)
 js/room/              the 3D reading room, its screens and the secret room
-js/ui/                home, library, discover, shelves, notebook, insights, palette, articles, settings and study groups
+js/ui/                home, library, discover, shelves, notebook, insights, palette, articles, account, settings and study groups
 assets/               fonts, dictionary shards, images and licences
 vendor/pdfjs/         pdf.js, for PDFs
 tools/                builds the dictionary shards

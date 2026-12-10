@@ -98,6 +98,10 @@ const P = {
   eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   ribbon: "M7 2h10v20l-5-5-5 5z",
   cloud: "M7 18a5 5 0 0 1-.6-10A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z",
+  phone: "M7 2h10v20H7zM11 18h2",
+  devices: "M3 5h14v10H3zM1 19h12M17 9h6v12h-6zM19.5 18h1",
+  shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5",
+  logout: "M10 4H5v16h5M14 8l4 4-4 4M18 12H9",
 };
 export function icon(name, size = 22, extra = "") {
   const d = P[name] || P.info;

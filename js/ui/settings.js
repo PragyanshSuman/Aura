@@ -2,10 +2,11 @@
 import { store, bus, SIZES } from "../data/store.js";
 import { sync, canKeepFile } from "../data/sync.js";
 import { db } from "../data/db.js";
+import { account } from "../data/account.js";
 import { h, clear, icon, toast, dialog, confirmDialog, download, pickFiles, fmt } from "./dom.js";
 
 const THEMES = [["PAPER", "Paper", "#f6f1e6", "#1e1c19"], ["SEPIA", "Sepia", "#f0e2c8", "#38291b"], ["CREAM", "Cream", "#fbf5e6", "#1a1a1a"], ["NIGHT", "Night", "#1a1b1e", "#e3ded5"], ["BLACK", "Black", "#000", "#d9d4cb"], ["CONTRAST", "Contrast", "#000", "#fff"]];
-export const VERSION = "1.1.0";
+export const VERSION = "1.2.0";
 
 const sw = (label, on, fn, sub) => h("label.switch-row", h("span.label", label, sub ? h("small", sub) : null), h("span.switch", h("input", { type: "checkbox", checked: !!on, onchange: (e) => fn(e.target.checked) }), h("span.track"), h("span.thumb")));
 const seg = (label, opts, cur, fn) => h("div", { style: { padding: "10px 0" } }, h("div", { style: { fontSize: "15px", marginBottom: "8px" } }, label), h("div.seg", opts.map(([v, t]) => h("button", { "aria-pressed": String(cur === v), text: t, onclick: () => fn(v) }))));
@@ -16,12 +17,24 @@ function slider(label, min, max, step, val, show, fn) {
   return h("div.slider-row", h("div.top", h("span", label), out), i);
 }
 
-export function renderSettings(page) {
-  page.classList.add("settings");
+export function renderSettings(root) {
+  root.classList.add("settings");
+  let gen = 0;
+  // Built off-screen and swapped in whole, so overlapping redraws never interleave.
   const draw = async () => {
+    const my = ++gen;
     const s = store.settings, set = (patch) => store.updateSettings({ ...patch });
-    clear(page);
-    page.append(h("h1.h1", "Settings"), h("p.muted", { style: { margin: "8px 0 0" } }, "Make Aura yours. Every choice stays on this device."));
+    const page = h("div", { style: { display: "contents" } });
+    page.append(h("h1.h1", "Settings"), h("p.muted", { style: { margin: "8px 0 0" } }, "Make Aura yours. These choices stay on this device."));
+
+    // ---- account
+    if (account.signedIn() || (await account.available())) {
+      const { initials, syncLine } = await import("./account.js");
+      page.append(account.signedIn()
+        ? h("a.group.glass.acct-settings", { href: "#/account" }, h("span.acct-avatar", initials(account.user.name)), h("div.grow", h("b", account.user.name), h("p.small.muted", `${account.user.email} · ${syncLine()}`)), h("span", { html: icon("fwd", 20) }))
+        : h("section.group.glass.acct-settings", h("span.acct-avatar.out", { html: icon("person", 20) }), h("div.grow", h("b", "Sync with an Aura account"), h("p.small.muted", "Log in to keep your books, notes and reading places on every device, encrypted end to end.")),
+          h("a.btn.ghost.small", { href: "#/account/login", text: "Log in" }), h("a.btn.primary.small", { href: "#/account/signup", text: "Sign up" })));
+    }
 
     // ---- you
     const name = h("input.field", { value: s.name || "", placeholder: "Your name (for the greeting)", "aria-label": "Your name", onchange: (e) => set({ name: e.target.value.trim() }) });
@@ -96,7 +109,7 @@ export function renderSettings(page) {
     // ---- privacy
     const est = await db.estimate();
     page.append(h("section.group.glass", h("h2", { html: `${icon("lock")} Privacy & your data` }),
-      h("p.muted", "Books, highlights, notes and reading positions live only in this browser. There are no ads, no trackers, no analytics and no accounts."),
+      h("p.muted", account.signedIn() ? "Books, highlights, notes and reading positions live in this browser, and an encrypted copy is kept in your Aura account so it can follow you. Only your devices hold the key. There are no ads, no trackers and no analytics." : "Books, highlights, notes and reading positions live only in this browser unless you log in to an Aura account. There are no ads, no trackers and no analytics."),
       h("p.muted", "Aura goes online only to search and download public-domain books you choose, to fetch your area's weather if you turn it on in the reading room, and to translate a passage online if you ask it to."),
       est ? h("p.small.faint", `Using ${fmt.bytes(est.usage || 0)} of this browser's storage for ${store.library.length} ${store.library.length === 1 ? "book" : "books"}.`) : null,
       h("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap", margin: "10px 0" } },
@@ -109,9 +122,10 @@ export function renderSettings(page) {
       h("p.small.muted", "Principles: the text is the interface · fast is a feature · never surprise the reader · respect the author · invisible, never inaccessible."),
       h("p.small.faint", "Typefaces: Cormorant Garamond and Inter, under the SIL Open Font License. "), h("p.small.faint", "Dictionary, built in and offline: WordNet 3.0, © 2006 Princeton University (WordNet licence), and Webster's Revised Unabridged Dictionary (1913), public domain via Project Gutenberg. PDF rendering: pdf.js, © Mozilla, Apache License 2.0."),
       h("p.small", h("a", { href: "assets/licenses/OFL-CormorantGaramond.txt", target: "_blank", text: "Font licences" }), " · ", h("a", { href: "assets/licenses/WordNet-LICENSE.txt", target: "_blank", text: "WordNet licence" }), " · ", h("a", { href: "vendor/pdfjs/LICENSE", target: "_blank", text: "pdf.js licence" }))));
+    if (my === gen) clear(root).append(page);
   };
   draw();
-  const offs = [bus.on("settings", () => { /* the controls already show the change */ }), bus.on("sync-status", () => draw())];
+  const offs = [bus.on("settings", () => { /* the controls already show the change */ }), bus.on("sync-status", () => draw()), bus.on("account", () => draw())];
   return () => offs.forEach((o) => o());
 }
 

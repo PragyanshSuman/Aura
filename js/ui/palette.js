@@ -2,6 +2,7 @@
 // Everything Aura can do is a few keystrokes away: open any book, jump to a chapter, find a
 // highlight, search inside every book at once, change a setting, start a focus session.
 import { store } from "../data/store.js";
+import { account } from "../data/account.js";
 import { CLASSICS } from "../data/classics.js";
 import { h, clear, icon, layer, closeTop, toast, dialog, esc } from "./dom.js";
 
@@ -60,6 +61,14 @@ function items(q, hl) {
   }
   for (const e of lib) add("Books", e.title, () => go(`#/read/${encodeURIComponent(e.id)}`), { ic: e.format === "PDF" ? "pdf" : "library", sub: [e.author, e.progress > 0 && !e.finished ? `${Math.round(e.progress * 100)}%` : e.finished ? "finished" : ""].filter(Boolean).join(" · "), text: `${e.title} ${e.author}`, weight: q ? 1.2 : 0.2 });
   for (const [r, label, ic, keys] of SCREENS) add("Go to", label, () => go(`#/${r}`), { ic, hint: keys, weight: q ? 1 : 0.6 });
+  if (account.signedIn()) {
+    add("Account", `Your account — ${account.user.name}`, () => go("#/account"), { ic: "person", text: "account profile devices storage password recovery " + account.user.email });
+    add("Account", "Sync my library now", () => account.syncNow().then(() => toast("Your library is up to date."), (e) => toast(e.message)), { ic: "sync", text: "sync now upload download cloud account" });
+    add("Account", "Log out", () => go("#/account"), { ic: "logout", text: "log out sign out logout signout", weight: 0.8 });
+  } else {
+    add("Account", "Log in", () => go("#/account/login"), { ic: "person", text: "log in login sign in signin account" });
+    add("Account", "Create an account", () => go("#/account/signup"), { ic: "person", text: "sign up signup register create account new" });
+  }
   add("Actions", "Add books from your computer", async () => (await import("./home.js")).addBooks(), { ic: "add", hint: "Ctrl O", text: "add import books files upload epub pdf" });
   add("Actions", "Save an article from a link", async () => (await import("./articles.js")).saveArticleDialog(), { ic: "link", text: "save article web page link url read later", weight: 1.1 });
   add("Actions", "Paste text as a new document", async () => (await import("./articles.js")).pasteTextDialog(), { ic: "note", text: "paste text clipboard new document note" });
@@ -72,7 +81,7 @@ function items(q, hl) {
   if (q) for (const c of CLASSICS) if (!lib.some((e) => e.gutenbergId === c.id)) add("Free classics", c.title, async () => (await import("./home.js")).getClassic(c), { ic: "globe", sub: `${c.author} · free download`, text: `${c.title} ${c.author}`, weight: 0.7 });
   if (q.length >= 3 && hl) for (const { e, x } of hl) { const text = `${x.text} ${x.note || ""}`; const s = fuzzy(q, text); if (s >= 60) out.push({ group: "Highlights", label: x.text.length > 110 ? x.text.slice(0, 110) + "…" : x.text, sub: e.title + (x.note ? ` · ${x.note}` : ""), ic: "highlight", score: s * 0.8, run: () => go(`#/read/${encodeURIComponent(e.id)}/${x.block}`) }); }
   if (q.trim().length >= 3) out.push({ group: "Everywhere", label: `Search inside every book for “${q.trim()}”`, ic: "search", hint: "Enter", score: 0.5, deep: true });
-  const order = ["Continue", "This book", "Books", "Chapters", "Highlights", "Go to", "Actions", "Theme", "Settings", "Free classics", "Everywhere"];
+  const order = ["Continue", "This book", "Books", "Chapters", "Highlights", "Go to", "Actions", "Account", "Theme", "Settings", "Free classics", "Everywhere"];
   out.sort((a, b) => b.score - a.score || order.indexOf(a.group) - order.indexOf(b.group));
   return out.slice(0, q ? 40 : 18);
 }
