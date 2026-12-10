@@ -1,144 +1,249 @@
-# Aura for the web
+<div align="center">
 
-Aura is a reading app that understands the book you're in and never spoils it. This is the web version: the same library, reader, companion, reading room and study groups as the Android app, running entirely in your browser.
+<img src="assets/img/emblem.svg" width="96" alt="Aura emblem: an open golden book under three arcs of light">
 
-Your books, highlights, notes and reading positions are kept in the browser's own storage. An Aura account is optional: log in and an end-to-end encrypted copy follows you to every browser you use. There are no ads and no trackers.
+# Aura
 
-## Run it
+**A reading app that understands the book you're in and never spoils it.**
 
-Aura is plain HTML, CSS and JavaScript, with no build step and no dependencies to install.
+The web version of Aura: a library, a paper-like reader, a companion that only knows the pages you've read,<br>
+a 3D reading room you can walk around, and study groups. It runs in your browser, works offline, and keeps your books private.
+
+![Plain JavaScript](https://img.shields.io/badge/JavaScript-no%20build%20step-d4af6a?style=flat-square&labelColor=1a140e)
+![Installable app](https://img.shields.io/badge/PWA-installable%20%26%20offline-d4af6a?style=flat-square&labelColor=1a140e)
+![End-to-end encrypted](https://img.shields.io/badge/accounts-end--to--end%20encrypted-d4af6a?style=flat-square&labelColor=1a140e)
+![WebGL2](https://img.shields.io/badge/reading%20room-WebGL2-d4af6a?style=flat-square&labelColor=1a140e)
+![No AI model](https://img.shields.io/badge/companion-no%20language%20model-d4af6a?style=flat-square&labelColor=1a140e)
+![Python standard library](https://img.shields.io/badge/server-Python%20stdlib-d4af6a?style=flat-square&labelColor=1a140e)
+
+[Quick start](#quick-start) · [The reader](#the-reader) · [Reading room](#the-reading-room) · [Library](#your-library) · [Accounts and privacy](#accounts-and-privacy) · [Keyboard](#made-for-laptops) · [How it's built](#how-its-built)
+
+<br>
+
+<img src="docs/media/hero.webp" alt="Aura's Home screen, half in the dark theme and half in the light theme" width="100%">
+
+</div>
+
+<br>
+
+## Why Aura
+
+- **It reads like paper.** Two-page spreads with a curved spine, page blocks that thin as you read, a real page curl and six reading themes.
+- **It never spoils.** The companion, search and contents only know the pages you've reached. A spoiler dial sets how strict they are.
+- **It helps you remember.** Highlights come back on a spaced schedule, as a daily review and on Home, until they stick.
+- **It's yours.** Books stay in your browser. With an account, everything is encrypted on your device before it's uploaded, so the server can't read it.
+- **It's a place.** A lamp-lit 3D library holds your books on its shelves, with an owl librarian, weather at the windows and a secret room.
+
+<br>
+
+## Quick start
+
+Aura is plain HTML, CSS and JavaScript. There's nothing to build and nothing to install apart from Python.
 
 ```sh
+git clone https://github.com/PragyanshSuman/Aura.git
+cd Aura
 python serve.py
 ```
 
-Then open <http://localhost:8090>. Any static web server also works, for example `python -m http.server`, but `serve.py` adds three things:
-- Accounts: sign up, log in, and an encrypted copy of your library on the server (see [Accounts](#accounts)). Without `serve.py` the app works without accounts.
-- It fetches free classics from Project Gutenberg on the browser's behalf, because Gutenberg doesn't allow downloads made directly from other websites.
-- It fetches web pages for "Save an article", for the same reason. It only fetches public web pages, never this computer or your local network.
+Open **<http://localhost:8090>**, drop in an EPUB or PDF, or pick a free classic from **Discover**.
 
-Without `serve.py`, Gutenberg search still works, and you can download an EPUB from gutenberg.org and drop it in, or paste an article's text.
+> [!TIP]
+> Use `localhost` rather than `127.0.0.1`. Sign in with Google only works on addresses registered for its client, and browsers only allow Aura's encryption on `https://` or `localhost`.
 
-Open the page in Chrome or Edge to get everything. Firefox and Safari run the reader and library fully, but can't open folders, which sync and study groups need.
+Any static web server also runs the app, but `serve.py` adds three things:
 
-Aura installs as an app from the browser's address bar. Once installed it works offline, opens EPUB, PDF and other book files from your system, and accepts things shared to it.
+| With `serve.py` | Without it |
+|---|---|
+| Accounts: sign up, log in, and an encrypted copy of your library on the server | Everything still works on this device; sync uses an encrypted file instead |
+| Downloads free classics from Project Gutenberg (Gutenberg blocks direct downloads from other sites) | Search Gutenberg, then download the EPUB yourself and drop it in |
+| Saves articles from a link as clean text (public web pages only, never your local network) | Paste the article's text instead |
 
-## Accounts
+Chrome and Edge get everything. Firefox and Safari run the reader and library fully but can't open folders, which study groups and file sync need.
 
-The first time you open Aura, it offers to create a free account, or you can start reading without one. You can log in later from the sidebar, from Home, from Settings or from the command palette.
+<br>
 
-- **What syncs:** everything you'd expect to find on another device.
-  - Your books, including the files themselves.
-  - Highlights, notes, bookmarks and saved words.
-  - Where you are in each book, shelves and finished books.
-  - Books you delete are removed everywhere.
+## The reader
 
-  Aura syncs when it opens, shortly after you change something, when you leave a book or switch tabs, and every ten minutes.
-- **Devices:** see every browser logged into your account, sign one out, or sign out all the others.
-- **Security:** the server never sees your password, and it can't read your library.
-  - The browser stretches your password with PBKDF2 (600,000 rounds, salted with your email) and splits the result into two keys:
-    - The first key proves it's you. The server stores only a scrypt hash of it.
-    - The second key locks a random 256-bit data key, which encrypts your library and book files with AES-GCM before anything is uploaded.
-  - Repeated wrong passwords are slowed down.
-- **Sign in with Google:** Google only proves who you are, and your library is still locked by a passphrase only you know.
-  - Someone new to Aura chooses a library passphrase once. It also works as their Aura password with the same email.
-  - On each new device, they sign in with Google and enter the passphrase once to unlock their library.
-  - An existing account with the same email is linked automatically. Google can also be connected or turned off from the account page.
-  - The server checks Google's signed sign-in token itself, against Google's published keys, and never sees a Google password.
-  - Google's sign-in script only loads on the log-in screens.
-- **Recovery code:** because nobody else can unlock your library, there is no password-reset email. You're shown a recovery code when you sign up. It can set a new password if you forget yours. You can see it again from your account page by entering your password.
-- **Account page:**
-  - Change your name or password.
-  - See how much of your storage you've used.
-  - Delete your account.
-  - Log out, and choose whether to keep your books in this browser or remove them (useful on a shared computer).
+<img src="docs/media/page-turn.webp" alt="Dragging a page of Moby-Dick: the corner lifts, curls across the spine and lands on the next spread" width="100%">
 
-Accounts are kept in `aura-data/aura.db`, a single SQLite file. It's ignored by git. To let other people use your server:
-- Run `python serve.py 8090 --host 0.0.0.0` behind HTTPS. Browsers only allow Aura's encryption on `https://` addresses or on `localhost`.
-- Set `AURA_DATA` to choose where accounts are kept.
-- Set `AURA_QUOTA_MB` to change each account's storage (2048 MB by default).
-- Set `AURA_GOOGLE_CLIENT_ID` to use your own Google OAuth client, or set it to an empty value to turn Google sign-in off. Every address Aura is opened from, such as `http://localhost:8090` or your `https://` domain, must be listed under **Authorized JavaScript origins** for that client in Google Cloud.
+Pages turn with a paper curl you can drag from the corner. The turning leaf shows the next page on its back and passes over a shaded, curved spine. The page blocks on either side grow and shrink as you read, in step with the turn. A tap on the edge or the arrow keys turns pages too, with a soft page sound. Slide and fade are there if you prefer them.
 
-The older encrypted sync file still works without an account (Settings, Sync across devices). It also works with the Android app.
+<table>
+<tr>
+<td width="50%"><img src="docs/media/reader.webp" alt="Moby-Dick open as a two-page spread on the Paper theme, with a yellow highlight on Call me Ishmael"><br><sub><b>Paper</b>: two-page spreads on wide screens, single pages on phones</sub></td>
+<td width="50%"><img src="docs/media/reader-night.webp" alt="The same spread in the Night theme"><br><sub><b>Night</b>, one of six themes: Paper, Sepia, Cream, Night, Black and Contrast</sub></td>
+</tr>
+<tr>
+<td><img src="docs/media/reader-type.webp" alt="The Type and layout panel with reading presets"><br><sub><b>Type &amp; layout</b>: presets (Comfortable, Dyslexia-friendly, Low vision, Focus), size, typeface, spacing, margins and more</sub></td>
+<td><img src="docs/media/companion.webp" alt="The companion answering Who is Queequeg with quoted, cited passages"><br><sub><b>Companion</b>: answers from the pages you've read, quoting each page it used. No language model.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/media/reader-contents.webp" alt="Contents panel showing the highlights in this book"><br><sub><b>Contents</b>: chapters, ribbons, highlights and saved words, with unread chapter titles hidden</sub></td>
+<td><img src="docs/media/reader-menu.webp" alt="The reading menu with the scrubber, Contents, Type, Companion and Read aloud"><br><sub><b>Reading menu</b>: tap the page for the scrubber, search, read aloud, notes and more</sub></td>
+</tr>
+</table>
+
+<details>
+<summary><b>Everything the reader does</b></summary>
+
+- Imports EPUB, PDF, TXT, Markdown, HTML and DOCX.
+- Highlights in five colours, notes, bookmarks with silk ribbons, and undo (two-finger tap, shake or Ctrl Z).
+- Search inside the book, with results past your furthest point hidden behind a spoiler gate.
+- A built-in offline dictionary picks the meaning that fits the sentence. Translate uses the browser's own translator where there is one.
+- Read aloud highlights each word as it's spoken and turns pages by itself.
+- Focus mode dims every paragraph but the one you're on. Bionic-style emphasis is available as a reading aid.
+- Footnotes, links and images open in place.
+- Documents show as sheets of paper (A4, Letter, Legal, A5) that flip up like a clipped stack, or switch to the original layout of a PDF, EPUB or HTML file.
+- The companion also gives people and places, a recap when you come back after a few days, a timeline and a map of who knows whom, all worked out from the text on your device.
+
+</details>
+
+<br>
+
+## The reading room
+
+<img src="docs/media/room-walk.webp" alt="Looking around the 3D reading room: bookcases, a fireplace, a reading table, the owl and a card catalogue" width="100%">
+
+A 3D library rendered live with WebGL2, with shadows, lamplight, a crackling fire and dust in the light. Day, golden hour and night follow your clock, and rain, storms, snow or fog show at the windows, or your area's live weather if you turn it on.
+
+- **Your books on the shelves.** Bookcases hold what you're reading, what's new, what you've finished, the classics and your own shelves. Take a book down to read it. Reading wears its spine, unopened books gather dust, and paper flags and ribbons stick out where your highlights and bookmarks are.
+- **The owl is the librarian.** Ask where anything is, or what's inside your books, even with typos, and it walks you there. The owl's exam quizzes you on your own highlights.
+- **The archive cabinet** keeps documents in labelled drawers.
+- **A lever opens the secret room**, behind Windows Hello, Touch ID or a PIN. Books kept there disappear from everywhere else.
+
+<br>
+
+## Your library
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/library.webp" alt="The library grid with Moby-Dick, Sherlock Holmes, Alice, Dracula, Frankenstein and Pride and Prejudice"><br><sub><b>Library</b>: search, sort and filter; books without a cover get a cloth binding</sub></td>
+<td width="50%"><img src="docs/media/discover.webp" alt="Discover, showing free classics from Project Gutenberg by genre"><br><sub><b>Discover</b>: 70,000 free books from Project Gutenberg, by genre</sub></td>
+</tr>
+<tr>
+<td><img src="docs/media/notebook.webp" alt="The notebook listing highlights with notes from several books"><br><sub><b>Notebook</b>: every highlight, note and saved word from every book; export to Markdown or CSV</sub></td>
+<td><img src="docs/media/insights.webp" alt="Insights with a goal ring, streaks, reading pace and a year heatmap"><br><sub><b>Insights</b>: daily goal, streaks, your pace in words per minute, a year heatmap and finish dates</sub></td>
+</tr>
+<tr>
+<td><img src="docs/media/shelves.webp" alt="Shelves page with Reading, Finished, Sea stories, Favourites and Gothic nights"><br><sub><b>Shelves</b>: group books your way; each shelf becomes a bookcase in the room</sub></td>
+<td><img src="docs/media/groups.webp" alt="Study groups explaining the Owner, Editor, Reader and Guest roles"><br><sub><b>Study groups</b>: share shelves with a class or reading circle, end-to-end encrypted</sub></td>
+</tr>
+</table>
+
+**Remembering what you read.** A daily review turns your highlights into fill-in-the-gap and which-book questions on a spaced schedule (10 minutes, a day, 3 days, a week, 3 weeks), and Home brings one highlight back each day.
+
+<br>
+
+## Light and dark
+
+The app comes in a lamp-lit dark theme and a warm-paper light theme, or it follows your system. Switch with the sun and moon button by the logo, in **Settings → Appearance**, or from the command palette. Every control has the same quiet hover, press and focus states in both.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/library-light.webp" alt="The library in the light theme"></td>
+<td width="50%"><img src="docs/media/insights-light.webp" alt="Insights in the light theme"></td>
+</tr>
+</table>
+
+<br>
+
+## On your phone
+
+<img src="docs/media/phones.webp" alt="Aura on four phones: Home, the reader on Sepia, Insights and the Library" width="100%">
+
+Every screen is checked from a 320 px phone to a 2560 px ultra-wide monitor. On phones, the sidebar becomes a bottom bar and the reader shows single pages. Install Aura from the browser and it opens in its own window and works offline.
+
+<br>
 
 ## Made for laptops
 
-- **Command palette (Ctrl K, or ⌘K on a Mac).** Open any book, jump to a chapter, find a highlight, change a setting or start a session, all from the keyboard. Its last line searches inside every book at once.
-- **Keyboard everywhere.**
-  - Getting around: `g h`, `g l`, `g n` and `g i` go to Home, Library, Notebook and Insights; `c` continues reading; `/` searches; `Ctrl O` adds books; `?` lists every shortcut.
-  - In a book: `N` opens notes, `S` starts a focus session, `P` pops out the reader.
-- **Notes beside the page.** On wide screens, this book's highlights (each with its own note) and a notes pad sit to the right of the page.
-- **Focus sessions.** A quiet timer with rain, fireplace, café, wind or deep-noise ambience, made in the browser. Each session ends with a summary.
-- **Pop-out reader.** A small always-on-top window, so you can keep reading while you work. When you close it, the book picks up where you stopped.
-- **Read it later.** Paste a link, on Home, in Library or with Ctrl V anywhere, and Aura saves the article as clean text. Pasted text becomes a document.
-- **Trackpad.** A two-finger swipe turns one page; pinch changes the type size.
-- **A daily habit.**
-  - A daily goal ring and streaks.
-  - A year heatmap.
-  - Your own reading pace, which makes "time left" and "when you'll finish" estimates match you.
-  - Today's review of your highlights, with the number due shown on the installed app's icon.
-- **Install it.** Installed, Aura opens in its own window from the taskbar or dock, with shortcuts to Continue, Review, Notebook and Save an article.
+<img src="docs/media/palette.webp" alt="The command palette searching for whale across books, classics and the text of every book" width="100%">
 
-## What's in it
+- **Command palette (Ctrl K or ⌘K).** Open any book, jump to a chapter, find a highlight, change a setting or start a session. Its last line searches inside every book at once.
+- **Notes beside the page.** On wide screens, the book's highlights and a notes pad sit to the right of the page.
+- **Focus sessions.** A quiet timer with rain, fireplace, café, wind or deep-noise ambience, and a summary at the end.
+- **Pop-out reader.** A small always-on-top window, so you can read while you work.
+- **Read it later.** Paste a link anywhere and Aura saves the article as clean text.
+- **Trackpad.** Two-finger swipe turns a page; pinch changes the type size.
 
-**Library**
-- Imports EPUB, PDF, TXT, Markdown, HTML and DOCX: drop files anywhere, pick them, or open them with Aura.
-- Home shows a greeting, a quote of the day, the book you're reading, your week's reading with your streak, and a highlight brought back from your notes.
-- Search, sort and filter the library, and arrange books on shelves.
-- Covers come from the book; books without one get a cloth binding generated for them.
-- Discover offers free classics from Project Gutenberg, with search and genres.
-- You can export everything, or delete everything, at any time.
+<details>
+<summary><b>Keyboard shortcuts</b></summary>
 
-**Reader**
-- Pages turn with a real paper curl (drag it, or tap the edges), with a soft page sound and a light haptic tick. Slide and fade are alternatives.
-- Two-page spreads on wide screens, single pages on phones.
-- Six themes (Paper, Sepia, Cream, Night, Black, Contrast), with optional paper texture.
-- The app itself comes in a dark theme and a light (warm paper) theme, or follows the system. Switch with the sun/moon button next to the logo, in Settings → Appearance → App theme, or from the command palette. The reading themes above are separate, and the reading room always keeps its lamp-lit look.
-- Type settings: presets, size, typeface, weight, line height, margins, spacing, justification, hyphenation, columns, focus mode and bionic reading.
-- Highlights in five colours, notes, bookmarks with silk ribbons, and undo (two-finger tap or shake).
-- Contents shows chapters, page numbers, ribbons, highlights and saved words.
-- Search inside the book, with results past your furthest point hidden behind a spoiler gate.
-- A built-in offline dictionary picks the sense that fits the sentence. Translate uses the browser's built-in translator where there is one, and offers Google Translate otherwise.
-- Read aloud highlights each word as it's spoken and turns pages by itself.
-- Footnotes, links and images open in place.
-- Documents show as paper sheets (A4, Letter, Legal, A5), and you can switch to the original layout of a PDF, EPUB or HTML file.
-- Keyboard shortcuts throughout; press `?` while reading.
+| Anywhere | |
+|---|---|
+| `Ctrl K` | Command palette |
+| `g h` · `g l` · `g n` · `g i` | Home · Library · Notebook · Insights |
+| `c` | Continue reading |
+| `/` | Search |
+| `Ctrl O` | Add books |
+| `?` | Every shortcut |
 
-**Notebook and review**
-- Every highlight, note and saved word from every book, in one place: search, filter by book or colour, edit notes, copy as a quote.
-- Export everything as Markdown for Obsidian, Notion or Logseq, and saved words as CSV.
-- A daily review turns your highlights into fill-in-the-gap and which-book questions, on a spaced schedule (10 minutes, a day, 3 days, a week, 3 weeks). Answer with keys 1 to 4.
+| In a book | |
+|---|---|
+| `→` `Space` `PgDn` / `←` `PgUp` | Next / previous page |
+| `M` · `T` · `A` · `C` | Menu · Contents · Type & layout · Companion |
+| `/` or `Ctrl F`, then `N` / `Shift N` | Search, next / previous match |
+| `B` · `H` · `D` · `X` | Ribbon · Highlight · Define · Explain |
+| `R` | Read aloud / pause |
+| `F` | Focus mode (`↑` `↓` move between paragraphs) |
+| `N` · `S` · `P` | Notes beside the page · Focus session · Pop-out reader |
+| `O` | Original layout |
+| `Ctrl Z` | Undo |
+| `Ctrl +` / `Ctrl −` | Type size |
+| `Home` / `End` | Start / furthest point read |
+| `Backspace` | Back to where you were |
+| `Esc` | Close, or back to the library |
 
-**Insights**
-- Daily goal, current and best streak, minutes this week and this year, words per minute, books finished, focus sessions and words read.
-- A heatmap of your year in reading, and when you'll finish each book at your pace.
+</details>
 
-**Companion**
-- Answers questions about the book using only the pages you've read, with citations. The spoiler dial sets how strict it is.
-- People and places, a recap when you come back after a few days, a timeline, and a map of who knows whom.
-- No language model: everything is worked out from the text on your device.
+<br>
 
-**Reading room**
-- A 3D library you walk around, rendered live with WebGL2: shadows, lamplight, fire, dust, day, golden hour and night, with rain, storms, snow, fog or your area's live weather.
-- Bookcases hold what you're reading, what's new, what you've finished, the classics and your own shelves. Rename any bookcase by tapping its nameplate. More wings open as your shelves grow.
-- Take a book from the shelf to read it. Reading wears its spine, unopened books gather dust, and paper flags and ribbons mark your highlights and bookmarks.
-- The archive cabinet keeps documents in labelled drawers.
-- The owl is the librarian: ask where anything is, or what's inside your books, and it walks you there. The owl's exam quizzes you on your own highlights, using spaced repetition.
-- A lever opens the secret room, behind your device unlock (Windows Hello, Touch ID, fingerprint or face) or a PIN. Books hidden there disappear from everywhere else.
+## Accounts and privacy
 
-**Study groups**
-- Share shelves and drawers with a class, a reading circle or a team, through a folder you already share (Google Drive, OneDrive, Dropbox or a network drive).
-- End-to-end encrypted, with signed changes and four roles: Owner, Editor, Reader and Guest.
-- Invites, join requests, per-shelf access and a discussion thread for every document.
-- Works with groups made in Aura for Android.
+<img src="docs/media/accounts.webp" alt="The log-in screen with Continue with Google and email" width="100%">
 
-**Sync**
-- Keeps your place, highlights and notes in step across devices, through one encrypted file in a folder you choose, protected by a passphrase only you know.
-- The file format matches the Android app. You can also merge by hand: download a merged file, then upload it anywhere.
+An account is optional. Without one, your books, highlights and progress stay in this browser. Log in, by email or with Google, and an **end-to-end encrypted** copy follows you to every browser you use: the book files, highlights, notes, bookmarks, saved words, reading positions and shelves. Aura syncs when it opens, shortly after changes, when you leave a book and every ten minutes.
 
-## How it's put together
+**The server can't read your library.**
+- Your browser stretches your password with PBKDF2 (600,000 rounds, salted with your email) and splits the result into two keys.
+- The first key proves it's you. The server stores only a scrypt hash of it.
+- The second key locks a random 256-bit data key, which encrypts your library and every book file with AES-GCM before anything is uploaded.
+- Repeated wrong passwords are slowed down.
 
+**Sign in with Google** only proves who you are. Your library is still locked by a passphrase only you know, which you enter once on each new device. The server checks Google's signed token against Google's published keys and never sees a Google password.
+
+**There is no password-reset email**, because nobody else can unlock your library. You get a recovery code when you sign up. Keep it somewhere safe; you can view it again from your account page.
+
+<details>
+<summary><b>Running Aura for other people</b></summary>
+
+Accounts live in `aura-data/aura.db`, a single SQLite file that git ignores. To open your server to others, run it behind HTTPS:
+
+```sh
+python serve.py 8090 --host 0.0.0.0
 ```
+
+| Variable | What it does | Default |
+|---|---|---|
+| `AURA_HOST` | Address to listen on | `127.0.0.1` |
+| `AURA_DATA` | Where accounts are kept | `aura-data/` |
+| `AURA_QUOTA_MB` | Storage for each account | `2048` |
+| `AURA_GOOGLE_CLIENT_ID` | Your own Google OAuth client, or empty to turn Google sign-in off | Aura's client |
+
+Every address Aura is opened from, such as `http://localhost:8090` or your `https://` domain, must be listed under **Authorized JavaScript origins** for the Google client.
+
+</details>
+
+**Without an account**, you can still sync through one encrypted file in a folder you choose (Settings → Sync across devices), and it works with Aura for Android. **Study groups** share shelves and drawers through a folder you already share (Google Drive, OneDrive, Dropbox or a network drive), end-to-end encrypted, with signed changes, four roles, invites, join requests and a discussion thread for every document.
+
+<br>
+
+## How it's built
+
+No frameworks, no bundler and no runtime dependencies: native ES modules, IndexedDB, Web Crypto, WebGL2 and a service worker. The server is about 800 lines of standard-library Python.
+
+```text
 index.html            the app shell
 serve.py              local server: Gutenberg and article helpers, and the accounts API
 accounts.py           accounts, sessions and the encrypted library (SQLite)
@@ -151,15 +256,28 @@ js/data/              IndexedDB storage, library store, full-text search, sync, 
 js/reader/            pagination, page curl, rendering, panels, speech, sound, and the desk (notes dock, focus sessions, pop-out)
 js/room/              the 3D reading room, its screens and the secret room
 js/ui/                home, library, discover, shelves, notebook, insights, palette, articles, account, settings and study groups
-assets/               fonts, dictionary shards, images, licences, and the logo artwork (assets/brand)
+assets/               fonts, dictionary shards, images, licences and the logo artwork (assets/brand)
 vendor/pdfjs/         pdf.js, for PDFs
 tools/                builds the dictionary shards, and every app icon from the logo (make_icons.py)
+docs/media/           the screenshots and animations in this README
 ```
+
+**Branches.** `main` is the stable version. New work happens on `dev` and is merged into `main` when it's ready.
+
+<br>
 
 ## Licences
 
 - Cormorant Garamond and Inter, under the SIL Open Font License.
 - WordNet 3.0, © 2006 Princeton University, and Webster's Revised Unabridged Dictionary (1913), in the public domain.
 - pdf.js, © Mozilla, under the Apache License 2.0.
+- Books shown in the screenshots are public-domain texts from Project Gutenberg.
 
-The full texts are in `assets/licenses` and `vendor/pdfjs/LICENSE`.
+The full licence texts are in `assets/licenses` and `vendor/pdfjs/LICENSE`.
+
+<div align="center">
+<br>
+<img src="assets/img/emblem.svg" width="40" alt="">
+<br>
+<sub>Made for readers by <a href="https://github.com/PragyanshSuman">PragyanshSuman</a>.</sub>
+</div>
