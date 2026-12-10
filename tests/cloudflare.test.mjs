@@ -24,7 +24,9 @@ if (process.env.AURA_CF_TEST !== "1") {
   const vars = { AURA_GOOGLE_CLIENT_ID: "test-client", AURA_GOOGLE_CERTS_URL: google.url, AURA_ADMIN_TOKEN: ADMIN, AURA_QUOTA_MB: String(QUOTA / 1048576), AURA_MAX_FILE_MB: String(MAX_FILE / 1048576) };
   const args = ["dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", state, "--log-level", "warn", ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])];
   const [cmd, pre] = process.env.WRANGLER ? [process.env.WRANGLER, []] : ["npx", ["wrangler@4"]];
-  const child = spawn(cmd, [...pre, ...args], { cwd: root, shell: process.platform === "win32", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" } });
+  // Its own process group (outside Windows), so stopping it also stops the wrangler and workerd
+  // processes npx starts; otherwise they'd keep the test run open.
+  const child = spawn(cmd, [...pre, ...args], { cwd: root, shell: process.platform === "win32", detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" } });
   let log = "";
   child.stdout.on("data", (d) => (log += d));
   child.stderr.on("data", (d) => (log += d));
@@ -37,8 +39,9 @@ if (process.env.AURA_CF_TEST !== "1") {
   after(() => {
     google.close();
     if (process.platform === "win32") spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"]);
-    else child.kill();
-    setTimeout(() => rmSync(state, { recursive: true, force: true }), 1500);
+    else try { process.kill(-child.pid, "SIGTERM"); } catch { child.kill("SIGKILL"); }
+    child.stdout.destroy(); child.stderr.destroy(); child.unref();
+    setTimeout(() => rmSync(state, { recursive: true, force: true }), 1500).unref();
   });
   test("the app's files come from Cloudflare's asset server, with the shared headers", async () => {
     const r = await fetch(base);
