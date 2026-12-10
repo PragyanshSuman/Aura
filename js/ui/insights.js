@@ -8,7 +8,7 @@ import { goalDialog } from "./palette.js";
 export function goalRing(minutes, goal, size = 120) {
   const r = size / 2 - 9, c = 2 * Math.PI * r, p = goal ? Math.min(1, minutes / goal) : 0;
   return h("div.goal-ring", { style: { width: `${size}px`, height: `${size}px` }, html: `<svg viewBox="0 0 ${size} ${size}" aria-hidden="true">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="9"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" style="stroke: rgba(var(--hi), .09)" stroke-width="9"/>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#gr${size})" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 ${size / 2} ${size / 2})" style="transition:stroke-dashoffset 1s cubic-bezier(.2,.8,.2,1)"/>
     <defs><linearGradient id="gr${size}" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#f4dc9a"/><stop offset="1" stop-color="#b8863f"/></linearGradient></defs></svg>
     <div class="goal-mid"><b>${minutes}</b><span>${goal ? `of ${goal} min` : "min today"}</span></div>` });

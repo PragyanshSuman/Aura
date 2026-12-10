@@ -11,7 +11,7 @@ import { zipStore } from "../ingest/zip.js";
 export const SIZES = [13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 26, 28, 31, 34, 38, 42];
 
 export const DEFAULT_SETTINGS = {
-  preset: "COMFORTABLE", sizeStep: 5, theme: "PAPER", followSystemDark: true, font: "SERIF", weight: 400,
+  uiTheme: "dark", preset: "COMFORTABLE", sizeStep: 5, theme: "PAPER", followSystemDark: true, font: "SERIF", weight: 400,
   lineHeight: 1.5, margins: 1, justify: true, hyphenate: true, spacedParagraphs: false, letterSpacing: 0, wordSpacing: 0,
   columns: 0, focusMode: false, bionic: false, spoilerDial: "STRICT", edgeTaps: true, volumeKeys: false, reduceMotion: false,
   haptics: true, shakeToUndo: true, recapAfterDays: 3, perfHud: false, coachDone: false, hintsShown: [], ttsRate: 1, ttsVoice: "",

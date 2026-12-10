@@ -21,7 +21,27 @@ const NAV = [
 
 const app = document.getElementById("app");
 let shell = null, main = null, current = null, cleanup = null;
-let installPrompt = null, installBtn = null, reloadedForUpdate = false;
+let installPrompt = null, installBtn = null, reloadedForUpdate = false, themeBtn = null;
+
+// ---- the app theme: dark (lamplight), light (morning) or the system's choice ----
+const prefersLight = matchMedia("(prefers-color-scheme: light)");
+export const isLightUi = () => { const t = store.settings.uiTheme || "dark"; return t === "light" || (t === "system" && prefersLight.matches); };
+function paintThemeButton() {
+  if (!themeBtn) return;
+  const light = isLightUi();
+  themeBtn.innerHTML = icon(light ? "moon" : "sun", 18);
+  themeBtn.title = themeBtn.ariaLabel = light ? "Switch to the dark theme" : "Switch to the light theme";
+}
+function applyUiTheme(animate) {
+  const light = isLightUi(), root = document.documentElement;
+  try { localStorage.setItem("aura-ui-theme", store.settings.uiTheme || "dark"); } catch { /* private mode */ }
+  if (root.classList.contains("theme-light") === light) return paintThemeButton();
+  const flip = () => { root.classList.toggle("theme-light", light); document.querySelector('meta[name="theme-color"]')?.setAttribute("content", light ? "#f6f0e6" : "#0d0a08"); paintThemeButton(); dispatchEvent(new Event("aura-theme")); };
+  const still = store.settings.reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (animate && document.startViewTransition && !still) document.startViewTransition(flip); else flip();
+}
+export function toggleUiTheme() { store.updateSettings({ uiTheme: isLightUi() ? "dark" : "light" }); }
+prefersLight.addEventListener("change", () => applyUiTheme(true));
 // Installing makes Aura a real app on a laptop: its own window, in the taskbar or dock, offline.
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; if (installBtn) installBtn.hidden = false; });
 addEventListener("appinstalled", () => { installPrompt = null; if (installBtn) installBtn.hidden = true; toast("Aura is installed. Open it from your taskbar, dock or start menu."); });
@@ -32,7 +52,9 @@ function buildShell() {
   clear(app);
   app.className = "lux";
   const amb = h("div.ambience", h("div.spines"));
-  const rail = h("nav.rail", { "aria-label": "Main" }, h("a.brand", { href: "#/home", title: "Home" }, h("img.brand-emblem", { src: "assets/img/emblem.svg", alt: "" }), h("span", "Aura")),
+  const rail = h("nav.rail", { "aria-label": "Main" },
+    h("div.rail-top", h("a.brand", { href: "#/home", title: "Home" }, h("img.brand-emblem", { src: "assets/img/emblem.svg", alt: "" }), h("span", "Aura")),
+      themeBtn = h("button.icon-btn.theme-toggle", { type: "button", onclick: toggleUiTheme })),
     h("button.rail-search", { onclick: () => import("./ui/palette.js").then((m) => m.openPalette()), title: "Command palette (Ctrl+K)" }, h("span", { html: icon("search", 18) }), h("span.grow", "Search or jump to…"), h("span.kbd", navigator.platform?.startsWith("Mac") ? "⌘K" : "Ctrl K")),
     NAV.map((n) => h("a.nav-item", { href: `#/${n.route}`, dataset: { route: n.route }, html: `${icon(n.icon)}<span>${n.label}</span>` })),
     h("div.spacer"),
@@ -44,6 +66,7 @@ function buildShell() {
     NAV.filter((n) => !["groups", "insights", "shelves"].includes(n.route)).map((n) => h("a.nav-item", { href: `#/${n.route}`, dataset: { route: n.route }, html: `${icon(n.icon, 22)}<span>${n.short || n.label}</span>` })));
   main = h("main.main", { id: "main", tabindex: "-1" });
   shell = h("div", { style: { display: "contents" } }, amb, rail, main, bar);
+  paintThemeButton();
   app.append(shell);
 }
 
@@ -114,11 +137,14 @@ function setupDrop() {
 function applyGlobalPrefs() {
   document.documentElement.classList.toggle("reduce-motion", !!store.settings.reduceMotion);
   window.__auraHaptics = store.settings.haptics;
+  applyUiTheme(booted);
 }
+let booted = false;
 
 async function boot() {
   await store.load();
   applyGlobalPrefs();
+  booted = true;
   bus.on("settings", applyGlobalPrefs);
   coversReady();
   setupDrop();

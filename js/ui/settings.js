@@ -6,7 +6,7 @@ import { account } from "../data/account.js";
 import { h, clear, icon, toast, dialog, confirmDialog, download, pickFiles, fmt } from "./dom.js";
 
 const THEMES = [["PAPER", "Paper", "#f6f1e6", "#1e1c19"], ["SEPIA", "Sepia", "#f0e2c8", "#38291b"], ["CREAM", "Cream", "#fbf5e6", "#1a1a1a"], ["NIGHT", "Night", "#1a1b1e", "#e3ded5"], ["BLACK", "Black", "#000", "#d9d4cb"], ["CONTRAST", "Contrast", "#000", "#fff"]];
-export const VERSION = "1.2.0";
+export const VERSION = "1.3.0";
 
 const sw = (label, on, fn, sub) => h("label.switch-row", h("span.label", label, sub ? h("small", sub) : null), h("span.switch", h("input", { type: "checkbox", checked: !!on, onchange: (e) => fn(e.target.checked) }), h("span.track"), h("span.thumb")));
 const seg = (label, opts, cur, fn) => h("div", { style: { padding: "10px 0" } }, h("div", { style: { fontSize: "15px", marginBottom: "8px" } }, label), h("div.seg", opts.map(([v, t]) => h("button", { "aria-pressed": String(cur === v), text: t, onclick: () => fn(v) }))));
@@ -42,7 +42,12 @@ export function renderSettings(root) {
 
     // ---- appearance
     const dark = matchMedia("(prefers-color-scheme: dark)").matches && s.followSystemDark && !["NIGHT", "BLACK", "CONTRAST"].includes(s.theme);
+    const ui = s.uiTheme || "dark";
     page.append(h("section.group.glass", h("h2", { html: `${icon("sun")} Appearance` }),
+      h("div", { style: { fontSize: "15px", marginTop: "6px" } }, "App theme"),
+      h("div.seg", { style: { margin: "10px 0 4px", maxWidth: "420px" }, role: "group", "aria-label": "App theme" },
+        [["dark", "Dark"], ["light", "Light"], ["system", "Match system"]].map(([k, n]) => h("button", { type: "button", "aria-pressed": String(ui === k), text: n, onclick: () => set({ uiTheme: k }) }))),
+      h("p.small.faint", { style: { margin: "6px 0 14px" } }, "The library, menus and dialogs. Books have their own reading themes below."),
       h("div", { style: { fontSize: "15px", marginTop: "6px" } }, "Reading theme"),
       h("div.theme-swatches", THEMES.map(([k, n, bg, fg]) => h("button.theme-sw", { "aria-pressed": String(s.theme === k), style: { background: bg, color: fg }, onclick: () => set({ theme: k }) }, "Aa", h("small", n)))),
       dark ? h("p.small.muted", `Your device is in dark mode, so Aura is showing Night. Turn off the switch below to always use ${THEMES.find((t) => t[0] === s.theme)[1]}.`) : null,

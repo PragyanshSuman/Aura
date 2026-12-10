@@ -73,6 +73,8 @@ function items(q, hl) {
   add("Actions", "Save an article from a link", async () => (await import("./articles.js")).saveArticleDialog(), { ic: "link", text: "save article web page link url read later", weight: 1.1 });
   add("Actions", "Paste text as a new document", async () => (await import("./articles.js")).pasteTextDialog(), { ic: "note", text: "paste text clipboard new document note" });
   add("Actions", "Set your daily reading goal", () => goalDialog(), { ic: "star", text: "daily goal minutes target habit" });
+  for (const [k, t, ic] of [["dark", "Switch to the dark app theme", "moon"], ["light", "Switch to the light app theme", "sun"], ["system", "Make the app theme match the system", "sun"]]) if ((store.settings.uiTheme || "dark") !== k)
+    add("Theme", t, () => { store.updateSettings({ uiTheme: k }); }, { ic, weight: 1.05, text: `app theme ${k} mode appearance light dark night day colour color` });
   for (const [k, t] of THEMES) add("Theme", `Reading theme: ${t}`, () => { store.updateSettings({ theme: k, followSystemDark: false }); toast(`Theme: ${t}.`); }, { ic: k === "NIGHT" || k === "BLACK" ? "moon" : "sun", weight: 0.9, text: `theme ${t} dark light mode` });
   add("Settings", store.settings.pageSound ? "Turn page sound off" : "Turn page sound on", () => store.updateSettings({ pageSound: !store.settings.pageSound }), { ic: "soundOn", text: "page sound turn audio mute" });
   add("Settings", store.settings.pageTurn === "CURL" ? "Page turn: slide instead of curl" : "Page turn: paper curl", () => store.updateSettings({ pageTurn: store.settings.pageTurn === "CURL" ? "SLIDE" : "CURL" }), { ic: "layout", text: "page turn curl slide animation" });

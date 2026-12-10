@@ -89,12 +89,15 @@ function loadGis() {
     document.head.append(s);
   }));
 }
+// Google draws its button in its own frame, so a theme switch has to ask it to redraw.
+addEventListener("aura-theme", () => document.querySelectorAll(".acct-google").forEach((el) => el._gbtn && el.isConnected && googleButton(el, ...el._gbtn)));
 async function googleButton(el, text, fn) {
   try { await loadGis(); } catch { el.replaceWith(h("p.small.faint.acct-gfail", "Google sign-in couldn't load. Check your connection, or use your email below.")); return; }
   onCredential = fn;
+  el._gbtn = [text, fn];
   if (!gisReady) { google.accounts.id.initialize({ client_id: account.googleClientId, callback: (r) => onCredential?.(r.credential), ux_mode: "popup", auto_select: false, itp_support: true }); gisReady = true; }
   const width = Math.round(el.getBoundingClientRect().width) || 360;
-  google.accounts.id.renderButton(el, { type: "standard", theme: "filled_black", size: "large", shape: "pill", text, logo_alignment: "left", width: Math.max(220, Math.min(400, width)) });
+  google.accounts.id.renderButton(el, { type: "standard", theme: document.documentElement.classList.contains("theme-light") ? "outline" : "filled_black", size: "large", shape: "pill", text, logo_alignment: "left", width: Math.max(220, Math.min(400, width)) });
 }
 
 /** What happens after Google answers: set up a new library, or unlock an existing one. */

@@ -93,6 +93,7 @@ The older encrypted sync file still works without an account (Settings, Sync acr
 - Pages turn with a real paper curl (drag it, or tap the edges), with a soft page sound and a light haptic tick. Slide and fade are alternatives.
 - Two-page spreads on wide screens, single pages on phones.
 - Six themes (Paper, Sepia, Cream, Night, Black, Contrast), with optional paper texture.
+- The app itself comes in a dark theme and a light (warm paper) theme, or follows the system. Switch with the sun/moon button next to the logo, in Settings → Appearance → App theme, or from the command palette. The reading themes above are separate, and the reading room always keeps its lamp-lit look.
 - Type settings: presets, size, typeface, weight, line height, margins, spacing, justification, hyphenation, columns, focus mode and bionic reading.
 - Highlights in five colours, notes, bookmarks with silk ribbons, and undo (two-finger tap or shake).
 - Contents shows chapters, page numbers, ribbons, highlights and saved words.
