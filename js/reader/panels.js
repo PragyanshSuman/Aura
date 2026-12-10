@@ -269,8 +269,8 @@ export function openContents(R, tab = "chapters") {
   const body = h("div");
   const draw = () => {
     clear(tabs);
-    for (const [k, label] of [["chapters", "Chapters"], ["ribbons", `Ribbons · ${R.ann.bookmarks.length}`], ["highlights", `Highlights · ${R.ann.highlights.length}`], ["words", `Words · ${R.ann.words.length}`]])
-      tabs.append(h("button", { role: "tab", "aria-selected": String(tab === k), text: label, onclick: () => { tab = k; draw(); } }));
+    for (const [k, label, n] of [["chapters", "Chapters", R.book.toc.length || R.book.sections.length], ["ribbons", "Ribbons", R.ann.bookmarks.length], ["highlights", "Highlights", R.ann.highlights.length], ["words", "Words", R.ann.words.length]])
+      tabs.append(h("button", { role: "tab", "aria-selected": String(tab === k), "aria-label": `${label}, ${n}`, onclick: () => { tab = k; draw(); } }, h("span", label), h("small", String(n))));
     clear(body);
     if (tab === "chapters") {
       const cur = R.pager.section;
@@ -360,7 +360,7 @@ export function openType(R) {
 
 // ---- the companion --------------------------------------------------------------------------------
 export function openCompanion(R, tab = "ask", focus = null) {
-  const body = h("div"), tabs = h("div.tabs", { role: "tablist" });
+  const body = h("div"), tabs = h("div.tabs.scroll", { role: "tablist" });
   const head = h("div");
   const draw = () => {
     clear(head); clear(tabs); clear(body);
