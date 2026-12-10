@@ -150,9 +150,9 @@ js/data/              IndexedDB storage, library store, full-text search, sync, 
 js/reader/            pagination, page curl, rendering, panels, speech, sound, and the desk (notes dock, focus sessions, pop-out)
 js/room/              the 3D reading room, its screens and the secret room
 js/ui/                home, library, discover, shelves, notebook, insights, palette, articles, account, settings and study groups
-assets/               fonts, dictionary shards, images and licences
+assets/               fonts, dictionary shards, images, licences, and the logo artwork (assets/brand)
 vendor/pdfjs/         pdf.js, for PDFs
-tools/                builds the dictionary shards
+tools/                builds the dictionary shards, and every app icon from the logo (make_icons.py)
 ```
 
 ## Licences

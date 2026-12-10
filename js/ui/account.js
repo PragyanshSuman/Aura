@@ -55,6 +55,7 @@ const PERKS = [
 function authView(mode, welcome, go) {
   const wrap = h("div.acct-split");
   const pitch = h("section.acct-pitch",
+    h("img.acct-emblem", { src: "assets/img/emblem.svg", alt: "" }),
     h("h1.display.acct-headline", welcome ? "Welcome to Aura." : mode === "signup" ? "Take your library everywhere." : mode === "recover" ? "Let's get you back in." : "Welcome back."),
     h("p.greeting-sub", welcome ? "A reading app that understands the book you're in and never spoils it. Make a free account to keep your library on every device, or just start reading." : "One account keeps your books, notes and reading places in step across every device."),
     h("ul.acct-perks", PERKS.map(([ic, t, d]) => h("li", h("span.acct-perk-ic", { html: icon(ic, 20) }), h("div", h("b", t), h("span", d))))));

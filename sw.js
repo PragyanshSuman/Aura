@@ -1,6 +1,6 @@
 // Offline: the app itself is cached when first opened, so Aura opens and reads without a connection.
 // Your books live in IndexedDB, not here. Dictionary shards, PDF fonts and covers are cached as they're used.
-const VERSION = "aura-1.2.1";
+const VERSION = "aura-1.3.0";
 const SHELL = [
   "js/core/account.js", "js/data/account.js", "js/ui/account.js",
   "./",
@@ -11,6 +11,10 @@ const SHELL = [
   "assets/fonts/inter_regular.ttf",
   "assets/fonts/inter_semibold.ttf",
   "assets/img/favicon.svg",
+  "assets/img/favicon-32.png",
+  "assets/img/emblem.svg",
+  "assets/img/apple-touch-icon.png",
+  "assets/img/icon-maskable-512.png",
   "assets/img/icon-192.png",
   "assets/img/icon-512.png",
   "assets/img/room.svg",

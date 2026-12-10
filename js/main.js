@@ -32,7 +32,7 @@ function buildShell() {
   clear(app);
   app.className = "lux";
   const amb = h("div.ambience", h("div.spines"));
-  const rail = h("nav.rail", { "aria-label": "Main" }, h("div.brand", "Aura"),
+  const rail = h("nav.rail", { "aria-label": "Main" }, h("a.brand", { href: "#/home", title: "Home" }, h("img.brand-emblem", { src: "assets/img/emblem.svg", alt: "" }), h("span", "Aura")),
     h("button.rail-search", { onclick: () => import("./ui/palette.js").then((m) => m.openPalette()), title: "Command palette (Ctrl+K)" }, h("span", { html: icon("search", 18) }), h("span.grow", "Search or jump to…"), h("span.kbd", navigator.platform?.startsWith("Mac") ? "⌘K" : "Ctrl K")),
     NAV.map((n) => h("a.nav-item", { href: `#/${n.route}`, dataset: { route: n.route }, html: `${icon(n.icon)}<span>${n.label}</span>` })),
     h("div.spacer"),
@@ -160,8 +160,8 @@ async function boot() {
 }
 
 if (location.protocol === "file:") {
-  clear(app).append(h("div.boot", h("div.boot-mark", "Aura"), h("p.boot-line", "Aura needs to be served over http. In this folder run: python serve.py — then open http://localhost:8090")));
-} else boot().catch((e) => { console.error(e); clear(app).append(h("div.boot", h("div.boot-mark", "Aura"), h("p.boot-line", `Couldn't open your library: ${e.message}`))); });
+  clear(app).append(h("div.boot", h("img.boot-emblem", { src: "assets/img/emblem.svg", alt: "" }), h("div.boot-mark", "Aura"), h("p.boot-line", "Aura needs to be served over http. In this folder run: python serve.py — then open http://localhost:8090")));
+} else boot().catch((e) => { console.error(e); clear(app).append(h("div.boot", h("img.boot-emblem", { src: "assets/img/emblem.svg", alt: "" }), h("div.boot-mark", "Aura"), h("p.boot-line", `Couldn't open your library: ${e.message}`))); });
 
 export { route };
 export const navigate = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
