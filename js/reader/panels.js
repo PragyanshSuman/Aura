@@ -312,6 +312,20 @@ export function openContents(R, tab = "chapters") {
 }
 
 // ---- type & layout --------------------------------------------------------------------------------
+// A preset sets type, spacing and page colour in one tap; changing any of them by hand makes the setup "custom".
+const PRESETS = [
+  ["COMFORTABLE", "Comfortable", "Serif type and balanced spacing. The everyday setting."],
+  ["DYSLEXIA", "Dyslexia-friendly", "Plain sans type, wider letter and word gaps, ragged edges, a cream page."],
+  ["LOW_VISION", "Low vision", "Big, heavier type in one column, white on black."],
+  ["FOCUS", "Focus", "Comfortable, with every paragraph but the one you are on dimmed."],
+];
+function presets(cur, pick) {
+  return h("div.preset-block",
+    h("div.label-cap", { style: { marginTop: 0 } }, "Reading preset"),
+    h("div.preset-grid", { role: "radiogroup", "aria-label": "Reading preset" }, PRESETS.map(([v, title, sub]) =>
+      h("button.preset", { type: "button", role: "radio", "aria-checked": String(cur === v), onclick: () => pick(v) }, h("b", title), h("small", sub)))),
+    h("p.preset-note", cur === "CUSTOM" || !PRESETS.some(([v]) => v === cur) ? "Custom: you've adjusted the settings below by hand. Pick a preset to start again from it." : "Fine-tune anything below; the preset then becomes your own custom setup."));
+}
 export function openType(R) {
   const body = h("div");
   const set = (patch) => { store.updateSettings((s) => ({ ...s, ...patch, preset: patch.preset ?? (Object.keys(patch).some((k) => ["theme", "sizeStep", "pageTurn", "paperTexture", "columns", "followSystemDark", "pageSound", "docFlip", "docPaper", "docLandscape", "ttsRate", "spoilerDial"].includes(k)) ? s.preset : "CUSTOM") })); draw(); };
@@ -321,7 +335,7 @@ export function openType(R) {
   const draw = () => {
     const s = store.settings; clear(body);
     body.append(h("div.preview-type", { style: { "--fs": `${SIZES[s.sizeStep]}px` } }, "It was the best of times, it was the worst of times, it was the age of wisdom, it was the age of foolishness…"));
-    body.append(seg("Reading preset", [["COMFORTABLE", "Comfortable"], ["DYSLEXIA", "Dyslexia-friendly"], ["LOW_VISION", "Low vision"], ["FOCUS", "Focus"]], s.preset, (p) => { store.updateSettings((x) => withPreset(x, p)); draw(); }));
+    body.append(presets(s.preset, (p) => { store.updateSettings((x) => withPreset(x, p)); draw(); }));
     body.append(h("div.label-cap", "Theme"), h("div.theme-swatches", { style: { gridTemplateColumns: "repeat(6, 1fr)" } }, [["PAPER", "#f6f1e6", "#1e1c19"], ["SEPIA", "#f0e2c8", "#38291b"], ["CREAM", "#fbf5e6", "#1a1a1a"], ["NIGHT", "#1a1b1e", "#e3ded5"], ["BLACK", "#000", "#d9d4cb"], ["CONTRAST", "#000", "#fff"]].map(([t, bg, fg]) =>
       h("button.theme-sw", { "aria-pressed": String(s.theme === t), "aria-label": t[0] + t.slice(1).toLowerCase(), style: { background: bg, color: fg, borderColor: s.theme === t ? "var(--accent)" : "var(--rule)" }, onclick: () => set({ theme: t }) }, "Aa", h("small", t[0] + t.slice(1).toLowerCase())))));
     body.append(slider("Type size", 0, 15, 1, s.sizeStep, (v) => `${SIZES[v]} pt`, (v) => set({ sizeStep: v })));
